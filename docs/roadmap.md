@@ -2,14 +2,14 @@
 
 ![DAKZO Auto phase progress](progress.svg)
 
-**1 of 12 phases complete · 11 remaining.** 1 currently in progress. Updated 2026-12-14.
+**2 of 12 phases complete · 10 remaining.** 0 currently in progress. Updated 2026-12-14.
 
 These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
 
 | Phase | Deliverable | Status |
 |---|---|---|
 | 1 | Application foundation and workshop prototype | Complete |
-| 2 | Garage accounts, roles and database | In progress |
+| 2 | Garage accounts, roles and database | Complete |
 | 3 | Persistent garage operations | Planned |
 | 4 | Mobile accounts and local records | Planned |
 | 5 | Real diagnostic adapter connection | Planned |
@@ -33,7 +33,7 @@ Web and mobile starters, three languages, shared calculations, explicit simulati
 
 Persistent accounts and sessions, garage membership, permissions, PostgreSQL migrations and tested data isolation.
 
-**Completion gate:** Complete after real PostgreSQL tests, account browser workflows and GitHub CI pass.
+**Completion gate:** Completed after 57 logic/client/setup tests, 28 real PostgreSQL tests, eight browser workflow checks and successful GitHub CI on implementation commit 80835f8 (run 49266058881).
 
 ### 3. Persistent garage operations
 

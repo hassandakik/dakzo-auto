@@ -11,7 +11,7 @@
 - Development API metadata and simulated scan route
 - Local verification and GitHub Actions workflow
 
-## Phase 2 implementation
+## Phase 2 completed
 
 - PostgreSQL-backed users, sessions, garages and memberships
 - Owner, manager, technician and viewer roles, checked on the server
@@ -33,7 +33,7 @@ The current local checks include 57 unit/domain/client/setup tests and 28 real P
 
 Browser verification against real PostgreSQL passed owner registration, garage switching and renaming, invited technician registration, permission changes and removal, session persistence, logout and login, and an unavailable-account-service fallback. The account interface was checked in English, French and Arabic; the Arabic layout fit a 390-pixel viewport. No unexpected browser or API errors were observed. These development-browser checks do not replace native device testing.
 
-GitHub Actions runs TypeScript checks, these tests, the generated-progress check and the web build. See [the roadmap](roadmap.md) for the current phase status and its completion gate.
+[GitHub CI passed on the Phase 2 implementation](https://github.com/hassandakik/dakzo-auto/actions/runs/49266058881), including TypeScript, the unit and PostgreSQL tests, the generated-progress check and the web build. The implementation commit is `80835f89b2c9c087d635012b3909affb38cc5c98`. See [the roadmap](roadmap.md) for the completed phases and remaining work.
 
 ## Work remaining
 

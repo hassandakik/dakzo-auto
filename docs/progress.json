@@ -11,9 +11,9 @@
     {
       "id": 2,
       "title": "Garage accounts, roles and database",
-      "status": "in_progress",
+      "status": "complete",
       "deliverable": "Persistent accounts and sessions, garage membership, permissions, PostgreSQL migrations and tested data isolation.",
-      "completion": "Complete after real PostgreSQL tests, account browser workflows and GitHub CI pass."
+      "completion": "Completed after 57 logic/client/setup tests, 28 real PostgreSQL tests, eight browser workflow checks and successful GitHub CI on implementation commit 80835f8 (run 49266058881)."
     },
     {
       "id": 3,
