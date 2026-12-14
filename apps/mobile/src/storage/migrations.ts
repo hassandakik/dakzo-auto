@@ -59,4 +59,25 @@ CREATE TABLE local_mappings (
 );
 `,
   },
+  {
+    version: 2,
+    sql: `
+CREATE TABLE local_diagnostics (
+  capture_id TEXT PRIMARY KEY,
+  garage_id TEXT NOT NULL REFERENCES garage_access(garage_id) ON DELETE CASCADE,
+  vehicle_id TEXT NOT NULL,
+  captured_by TEXT NOT NULL,
+  capture_json TEXT NOT NULL CHECK (json_valid(capture_json)),
+  operation_id TEXT NOT NULL UNIQUE,
+  upload_state TEXT NOT NULL CHECK (upload_state IN ('local', 'sending', 'uncertain', 'sent', 'rejected')),
+  ever_uncertain INTEGER NOT NULL DEFAULT 0 CHECK (ever_uncertain IN (0, 1)),
+  error_code TEXT,
+  server_session_json TEXT CHECK (server_session_json IS NULL OR json_valid(server_session_json)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK (upload_state != 'sent' OR server_session_json IS NOT NULL)
+);
+CREATE INDEX local_diagnostics_garage_vehicle ON local_diagnostics(garage_id, vehicle_id, created_at DESC, capture_id DESC);
+`,
+  },
 ] as const;

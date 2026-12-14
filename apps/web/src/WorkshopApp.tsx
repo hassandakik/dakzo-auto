@@ -8,6 +8,8 @@ import { Icon } from './DemoApp';
 import { canResumeWorkshopOperation, hasUncertainOutcome, prepareWorkshopOperation, shouldRetainWorkshopOperation, snapshotMatchesScope, workshopScopeIdentity, WorkshopApi } from './workshop-client';
 import type { PreparedWorkshopOperation } from './workshop-client';
 import WorkshopContent from './WorkshopContent';
+import WorkshopDiagnostics from './WorkshopDiagnostics';
+import { DiagnosticsApi } from './diagnostics-client';
 import WorkshopDialogs from './WorkshopDialogs';
 import { dateLabel, useWorkshopText } from './workshop-ui';
 import type { EditorEntity, WorkshopCommand, WorkshopDialogState, WorkshopSection } from './workshop-ui';
@@ -28,7 +30,7 @@ const sections: { section: WorkshopSection; icon: Parameters<typeof Icon>[0]['na
 const subtitles: Record<WorkshopSection, WorkshopTextKey> = {
   dashboard: 'overviewSubtitle', customers: 'customersSubtitle', vehicles: 'vehiclesSubtitle', appointments: 'appointmentsSubtitle',
   jobs: 'jobsSubtitle', inventory: 'inventorySubtitle', estimates: 'estimatesSubtitle', invoices: 'invoicesSubtitle',
-  history: 'historySubtitle', account: 'accountSubtitle', diagnostics: 'futureBody', coding: 'futureBody',
+  history: 'historySubtitle', account: 'accountSubtitle', diagnostics: 'diagnosticsSubtitle', coding: 'futureBody',
 };
 const createButtons: Partial<Record<WorkshopSection, { entity: EditorEntity; permission: string; label: WorkshopTextKey }>> = {
   customers: { entity: 'customers', permission: 'customers:write', label: 'newCustomer' },
@@ -42,6 +44,7 @@ const createButtons: Partial<Record<WorkshopSection, { entity: EditorEntity; per
 
 export default function WorkshopApp({ onDemo }: { onDemo: () => void }) {
   const [accountApi] = useState(() => new AccountApi()); const [api] = useState(() => new WorkshopApi(accountApi));
+  const [diagnosticsApi] = useState(() => new DiagnosticsApi(accountApi));
   const [locale, setLocale] = useState<Locale>(() => { try { const saved = localStorage.getItem('dakzo-auto-language'); return saved === 'ar' || saved === 'fr' ? saved : 'en'; } catch { return 'en'; } });
   const t = useWorkshopText(locale);
   const [session, setSession] = useState<AccountSession | null>(null); const [sessionReady, setSessionReady] = useState(false);
@@ -201,6 +204,7 @@ export default function WorkshopApp({ onDemo }: { onDemo: () => void }) {
         {!sessionReady || saving && showAccounts ? <section className="panel workshop-loading" role="status">{t('loading')}</section> : showAccounts ? <AccountPage locale={locale} api={accountApi} onSessionChange={receiveSession} onOpenWorkshop={id => { if (operation.current) return; if (id) setSelectedId(id); navigate('dashboard'); }}/>
           : status === 'loading' ? <section className="panel workshop-loading" role="status">{t('loadingRecords')}</section>
           : status === 'unavailable' || !validSnapshot ? <section className="panel workshop-unavailable"><h2>{t('unavailable')}</h2><p>{t('unavailableBody')}</p><button type="button" className="button primary" disabled={locked} onClick={() => void refresh()}>{t('retry')}</button></section>
+          : section === 'diagnostics' ? <WorkshopDiagnostics key={requestScope} api={diagnosticsApi} data={validSnapshot} locale={locale}/>
           : <>{!['dashboard', 'history', 'diagnostics', 'coding'].includes(section) && <div className="workshop-filters"><label className="search-control"><Icon name="search"/><input aria-label={t('search')} placeholder={t('search')} value={query} onChange={event => setQuery(event.currentTarget.value)}/></label>{['customers', 'vehicles', 'inventory'].includes(section) && <label className="workshop-checkbox"><input type="checkbox" checked={includeArchived} onChange={event => setIncludeArchived(event.currentTarget.checked)}/><span>{t('showArchived')}</span></label>}</div>}<WorkshopContent key={validSnapshot.garageId} api={api} data={validSnapshot} locale={locale} section={section} query={query} includeArchived={includeArchived} busy={locked} onOpen={open} onNavigate={navigate} onDemo={onDemo}/></>}
         <footer className="page-footer"><span>DAKZO Auto · {t('workshop')}</span><span>{validSnapshot && !showAccounts ? t('lastUpdated', { time: dateLabel(validSnapshot.capturedAt, locale) }) : t('accountHint')}</span></footer>
       </main>

@@ -99,14 +99,25 @@ try {
     await command('xcrun', ['simctl', 'terminate', deviceId!, bundleId]);
     await command('xcrun', ['simctl', 'launch', deviceId!, bundleId]);
   }
+  const beforeDiagnosticRestart = await waitResult(server.resultPath, 'diagnostic-restart-ready');
+  await writeFile(resolve(artifacts, `${platform}-diagnostic-before-restart.json`), JSON.stringify(beforeDiagnosticRestart, null, 2) + '\n');
+  await screenshot('before-diagnostic-process-restart');
+  if (platform === 'android') {
+    await command('adb', ['shell', 'am', 'force-stop', bundleId]);
+    await command('adb', ['shell', 'am', 'start', '-W', '-n', `${bundleId}/.MainActivity`]);
+  } else {
+    await command('xcrun', ['simctl', 'terminate', deviceId!, bundleId]);
+    await command('xcrun', ['simctl', 'launch', deviceId!, bundleId]);
+  }
   const result = await waitResult(server.resultPath, 'complete');
   if (result.status !== 'pass' || !result.serverVerification) throw new Error('Native acceptance did not pass independent server verification.');
   if (!result.checks.includes('Native Bluetooth module bridge responds without requesting radio access')) throw new Error('Native Bluetooth bridge was not verified.');
+  if (!result.checks.includes('OS restart restores fixture diagnostic evidence without replaying vehicle commands') || !result.checks.includes('Explicit diagnostic retry stores one shared fixture result without vehicle commands')) throw new Error('Native fixture diagnostics were not verified.');
   await screenshot('native-storage-pass');
-  await command('maestro', ['--device', deviceId!, 'test', '--format', 'junit', '--output', resolve(artifacts, 'native-ui.xml'), '--test-output-dir', resolve(artifacts, 'maestro'), '-e', `PLATFORM=${platform}`, resolve(mobile, 'maestro/accounts.yaml')], { timeout: 300_000 });
+  await command('maestro', ['--device', deviceId!, 'test', '--format', 'junit', '--output', resolve(artifacts, 'native-ui.xml'), '--test-output-dir', resolve(artifacts, 'maestro'), '-e', `PLATFORM=${platform}`, resolve(mobile, 'maestro/accounts.yaml')], { timeout: 420_000 });
   const uiVerification = await server.verifyNativeUi();
   await screenshot('native-ui-pass');
-  await writeFile(resolve(artifacts, 'acceptance.json'), JSON.stringify({ platform, nativeBuild: 'release-test-application', processRestart: true, nativeStorage: 'passed', nativeBleBridge: 'passed', physicalAdapter: 'not_tested', serverVerification: result.serverVerification, ui: 'passed', uiVerification }, null, 2) + '\n');
+  await writeFile(resolve(artifacts, 'acceptance.json'), JSON.stringify({ platform, nativeBuild: 'release-test-application', processRestart: true, diagnosticProcessRestart: true, nativeStorage: 'passed', nativeBleBridge: 'passed', diagnosticFixture: 'passed', physicalAdapter: 'not_tested', serverVerification: result.serverVerification, ui: 'passed', uiVerification }, null, 2) + '\n');
   console.log(`Native ${platform} acceptance passed with a real process restart and independent PostgreSQL verification.`);
 } catch (error) {
   await screenshot('failure').catch(() => undefined);

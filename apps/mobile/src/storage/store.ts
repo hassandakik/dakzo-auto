@@ -1,15 +1,27 @@
-import type { WorkshopMutationResult, WorkshopSnapshot } from '@dakzo/core';
+import type { DiagnosticSession, DiagnosticUpload, LocalDiagnostic, ObdCapture, WorkshopMutationResult, WorkshopSnapshot } from '@dakzo/core';
+import { localCapture, validateDiagnosticSession } from './diagnostic-validation.ts';
 import { localMigrations } from './migrations.ts';
 import type { CachedAccount, DraftEntity, DraftInput, DraftState, DraftValues, LocalDraft, LocalGarage, LocalRecordStore, LocalStoreOptions, PreparedLocalOperation, SqliteDriver, StorageIdentity } from './types.ts';
 import { draftEntities, fail, integer, LocalStorageError, localReference, normalizeIdentity, object, relatedFields, timestamp, uuid, validateAccount, validateDraftInput, validateSnapshot, writePermission } from './validation.ts';
 
 type Row = Record<string, unknown>;
 type DraftRow = Row & { id: string; garage_id: string; entity: DraftEntity; kind: 'create' | 'update'; record_id: string | null; base_version: number | null; values_json: string; operation_id: string; state: DraftState; access_blocked: number; ever_uncertain: number; dependencies_json: string; error_code: string | null; prepared_json: string | null; result_json: string | null; created_at: string; updated_at: string };
+type DiagnosticRow = Row & { capture_id: string; garage_id: string; vehicle_id: string; captured_by: string; capture_json: string; operation_id: string; upload_state: LocalDiagnostic['uploadState']; ever_uncertain: number; error_code: string | null; server_session_json: string | null; created_at: string; updated_at: string };
 const sortedJson = (value: DraftValues) => JSON.stringify(Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))));
 const parse = (value: unknown): unknown => { if (typeof value !== 'string') return fail('corrupt_local_data'); try { return JSON.parse(value) as unknown; } catch { return fail('corrupt_local_data'); } };
 const safeCode = (value: string): string => /^[a-z][a-z0-9_]{0,79}$/.test(value) ? value : 'request_failed';
 const freeze = (operation: PreparedLocalOperation): PreparedLocalOperation => Object.freeze({ ...operation, body: Object.freeze({ ...operation.body }) });
 const samePermissions = (a: readonly string[], b: readonly string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+const diagnosticIdentity = ({ queries: ignoredQueries, outcome: ignoredOutcome, issue: ignoredIssue, endedAt: ignoredEnd, ...identity }: ObdCapture) => {
+  void ignoredQueries; void ignoredOutcome; void ignoredIssue; void ignoredEnd;
+  return JSON.stringify(identity);
+};
+const frozenDiagnosticUpload = (operationId: string, input: ObdCapture): DiagnosticUpload => {
+  const capture = localCapture(input);
+  for (const query of capture.queries) { Object.freeze(query.lines); Object.freeze(query); }
+  Object.freeze(capture.queries); Object.freeze(capture.vehicle); Object.freeze(capture.adapter); Object.freeze(capture);
+  return Object.freeze({ operationId, capture });
+};
 
 /** One store is bound to one encrypted account database and never performs network requests. */
 export class MobileLocalStore implements LocalRecordStore {
@@ -73,6 +85,16 @@ export class MobileLocalStore implements LocalRecordStore {
       if (!identity) await this.driver.run('INSERT INTO local_identity (singleton, origin, user_id, account_json) VALUES (1, ?, ?, NULL)', [this.identity.origin, this.identity.userId]);
       // A process may stop after a server commit but before its response was stored.
       await this.driver.run("UPDATE local_drafts SET state = 'uncertain', ever_uncertain = 1, error_code = 'interrupted_save', updated_at = ? WHERE state = 'sending'", [this.date()]);
+      // Persisted requests are evidence only. A process restart ends an unfinished
+      // capture; it never reconnects to the vehicle or repeats a command.
+      const interrupted = await this.driver.all<DiagnosticRow>("SELECT * FROM local_diagnostics WHERE json_extract(capture_json, '$.outcome') = 'running'");
+      for (const row of interrupted) {
+        const capture = localCapture(parse(row.capture_json), true);
+        const endedAt = new Date(Math.max(this.now().getTime(), Date.parse(capture.startedAt), ...capture.queries.map(query => Date.parse(query.capturedAt)))).toISOString();
+        const stopped = localCapture({ ...capture, endedAt, outcome: 'interrupted', issue: 'process_interrupted' });
+        await this.driver.run('UPDATE local_diagnostics SET capture_json = ?, updated_at = ? WHERE capture_id = ?', [JSON.stringify(stopped), this.date(), row.capture_id]);
+      }
+      await this.driver.run("UPDATE local_diagnostics SET upload_state = 'uncertain', ever_uncertain = 1, error_code = 'interrupted_save', updated_at = ? WHERE upload_state = 'sending'", [this.date()]);
     }, true);
     this.initialized = true;
   }
@@ -116,6 +138,7 @@ export class MobileLocalStore implements LocalRecordStore {
           // An old financial cursor must not be reused in the reduced-permission history.
           await this.driver.run('UPDATE local_snapshots SET history_cursor = NULL WHERE garage_id = ?', [garage.id]);
         }
+        if (!garage.permissions.includes('diagnostics:read')) await this.driver.run('DELETE FROM local_diagnostics WHERE garage_id = ?', [garage.id]);
         for (const entity of draftEntities) await this.driver.run('UPDATE local_drafts SET access_blocked = ? WHERE garage_id = ? AND entity = ?', [garage.permissions.includes(writePermission[entity]) ? 0 : 1, garage.id, entity]);
       }
       await this.driver.run('UPDATE local_identity SET account_json = ? WHERE singleton = 1', [JSON.stringify(account)]);
@@ -155,6 +178,142 @@ export class MobileLocalStore implements LocalRecordStore {
       const rows = await this.driver.all<{ entity: string; payload: string }>('SELECT entity, payload FROM local_records WHERE garage_id = ? ORDER BY entity, position, record_id', [id]);
       const by = (entity: string) => rows.filter(row => row.entity === entity).map(row => parse(row.payload));
       return validateSnapshot({ garageId: id, role: garage.role, permissions: garage.permissions, capturedAt: header.captured_at, customers: by('customers'), vehicles: by('vehicles'), jobs: by('jobs'), appointments: by('appointments'), parts: by('parts'), stockMovements: by('stock-movements'), assignees: by('assignees'), finance: garage.permissions.includes('invoices:read') ? { estimates: by('estimates'), invoices: by('invoices'), payments: by('payments'), paymentReversals: by('payment-reversals') } : null, history: { events: by('history'), nextCursor: header.history_cursor } }, garage);
+    });
+  }
+
+  private async diagnosticAccess(garageId: string, run = false): Promise<void> {
+    const garage = await this.access(garageId);
+    if (!garage.permissions.includes('diagnostics:read') || run && !garage.permissions.includes('diagnostics:run')) fail('permission_denied');
+  }
+  private async diagnostic(garageId: string, id: string): Promise<DiagnosticRow> {
+    const row = await this.one<DiagnosticRow>('SELECT * FROM local_diagnostics WHERE garage_id = ? AND capture_id = ?', [garageId, id]);
+    if (!row) fail('diagnostic_not_found');
+    return row;
+  }
+  private decodeDiagnostic(row: DiagnosticRow): LocalDiagnostic {
+    const capture = localCapture(parse(row.capture_json), true);
+    const serverSession = row.server_session_json === null ? null : validateDiagnosticSession(parse(row.server_session_json));
+    if (capture.id !== row.capture_id || capture.vehicle.id !== row.vehicle_id || !['local', 'sending', 'uncertain', 'sent', 'rejected'].includes(row.upload_state) || row.upload_state === 'sent' && !serverSession || row.upload_state !== 'local' && capture.outcome === 'running') fail('corrupt_local_data');
+    if (serverSession && (serverSession.garageId !== row.garage_id || serverSession.capturedBy !== row.captured_by || JSON.stringify(serverSession.capture) !== JSON.stringify(capture))) fail('corrupt_local_data');
+    return { garageId: uuid(row.garage_id), capturedBy: uuid(row.captured_by), capture, uploadState: row.upload_state, operationId: uuid(row.operation_id), errorCode: row.error_code === null ? null : safeCode(row.error_code), serverSession };
+  }
+  async beginDiagnostic(garageId: string, input: ObdCapture): Promise<LocalDiagnostic> {
+    const id = uuid(garageId); const capture = localCapture(input, true);
+    if (capture.outcome !== 'running' || capture.queries.length !== 0) fail('invalid_diagnostic_transition');
+    return this.transaction(async () => {
+      await this.diagnosticAccess(id, true);
+      const vehicle = await this.record(id, 'vehicles', capture.vehicle.id);
+      if (!vehicle || vehicle.archivedAt !== null) fail('unknown_local_vehicle');
+      for (const key of ['id', 'make', 'model', 'modelYear', 'vin'] as const) if (vehicle[key] !== capture.vehicle[key]) fail('vehicle_changed');
+      if (capture.jobId) {
+        const job = await this.record(id, 'jobs', capture.jobId);
+        if (!job || job.vehicleId !== capture.vehicle.id) fail('invalid_relationship');
+      }
+      if (await this.one('SELECT capture_id FROM local_diagnostics WHERE capture_id = ?', [capture.id])) fail('diagnostic_exists');
+      const now = this.date();
+      await this.driver.run("INSERT INTO local_diagnostics (capture_id, garage_id, vehicle_id, captured_by, capture_json, operation_id, upload_state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'local', ?, ?)", [capture.id, id, capture.vehicle.id, this.identity.userId, JSON.stringify(capture), this.nextId(), now, now]);
+      return this.decodeDiagnostic(await this.diagnostic(id, capture.id));
+    });
+  }
+  async checkpointDiagnostic(garageId: string, input: ObdCapture): Promise<LocalDiagnostic> {
+    const id = uuid(garageId); const capture = localCapture(input, true);
+    return this.transaction(async () => {
+      await this.diagnosticAccess(id, true);
+      const row = await this.diagnostic(id, capture.id); const previous = this.decodeDiagnostic(row);
+      if (previous.capturedBy !== this.identity.userId) fail('scope_mismatch');
+      if (JSON.stringify(previous.capture) === JSON.stringify(capture)) return previous;
+      if (previous.capture.outcome !== 'running' || row.upload_state !== 'local') fail('diagnostic_frozen');
+      if (diagnosticIdentity(previous.capture) !== diagnosticIdentity(capture) || capture.queries.length < previous.capture.queries.length || previous.capture.queries.some((query, index) => JSON.stringify(query) !== JSON.stringify(capture.queries[index]))) fail('diagnostic_frozen');
+      await this.driver.run('UPDATE local_diagnostics SET capture_json = ?, updated_at = ? WHERE garage_id = ? AND capture_id = ?', [JSON.stringify(capture), this.date(), id, capture.id]);
+      return this.decodeDiagnostic(await this.diagnostic(id, capture.id));
+    });
+  }
+  async interruptDiagnostic(garageId: string, captureId: string): Promise<void> {
+    const id = uuid(garageId); const diagnosticId = uuid(captureId);
+    await this.transaction(async () => {
+      // A scope/role change may remove run permission while read access remains.
+      // This records only why existing evidence stopped, never additional queries.
+      await this.diagnosticAccess(id);
+      const row = await this.diagnostic(id, diagnosticId); const saved = this.decodeDiagnostic(row);
+      if (saved.capturedBy !== this.identity.userId) fail('scope_mismatch');
+      if (saved.capture.outcome !== 'running') return;
+      const endedAt = new Date(Math.max(this.now().getTime(), Date.parse(saved.capture.startedAt), ...saved.capture.queries.map(query => Date.parse(query.capturedAt)))).toISOString();
+      const stopped = localCapture({ ...saved.capture, endedAt, outcome: 'interrupted', issue: 'access_changed' });
+      await this.driver.run('UPDATE local_diagnostics SET capture_json = ?, updated_at = ? WHERE garage_id = ? AND capture_id = ?', [JSON.stringify(stopped), this.date(), id, diagnosticId]);
+    });
+  }
+  async listDiagnostics(garageId: string, vehicleId?: string): Promise<LocalDiagnostic[]> {
+    const id = uuid(garageId); const vehicle = vehicleId === undefined ? null : uuid(vehicleId);
+    return this.transaction(async () => {
+      await this.diagnosticAccess(id);
+      const rows = await this.driver.all<DiagnosticRow>('SELECT * FROM local_diagnostics WHERE garage_id = ? AND (? IS NULL OR vehicle_id = ?) ORDER BY created_at DESC, capture_id DESC', [id, vehicle, vehicle]);
+      return rows.map(row => this.decodeDiagnostic(row));
+    });
+  }
+  async readDiagnostic(garageId: string, captureId: string): Promise<LocalDiagnostic | null> {
+    const id = uuid(garageId); const diagnosticId = uuid(captureId);
+    return this.transaction(async () => {
+      await this.diagnosticAccess(id);
+      const row = await this.one<DiagnosticRow>('SELECT * FROM local_diagnostics WHERE garage_id = ? AND capture_id = ?', [id, diagnosticId]);
+      return row ? this.decodeDiagnostic(row) : null;
+    });
+  }
+  async prepareDiagnosticUpload(garageId: string, captureId: string): Promise<DiagnosticUpload> {
+    const id = uuid(garageId); const diagnosticId = uuid(captureId);
+    return this.transaction(async () => {
+      await this.diagnosticAccess(id, true);
+      const saved = this.decodeDiagnostic(await this.diagnostic(id, diagnosticId));
+      if (saved.capturedBy !== this.identity.userId) fail('scope_mismatch');
+      if (saved.capture.outcome === 'running' || saved.uploadState === 'sent' || saved.uploadState === 'sending') fail('invalid_diagnostic_transition');
+      await this.driver.run("UPDATE local_diagnostics SET upload_state = 'sending', error_code = NULL, updated_at = ? WHERE garage_id = ? AND capture_id = ?", [this.date(), id, diagnosticId]);
+      return frozenDiagnosticUpload(saved.operationId, saved.capture);
+    });
+  }
+  async markDiagnosticUncertain(garageId: string, captureId: string, code = 'network_error'): Promise<void> {
+    const id = uuid(garageId); const diagnosticId = uuid(captureId);
+    await this.transaction(async () => {
+      await this.diagnosticAccess(id);
+      const row = await this.diagnostic(id, diagnosticId);
+      if (row.captured_by !== this.identity.userId || !['sending', 'uncertain'].includes(row.upload_state)) fail('invalid_diagnostic_transition');
+      await this.driver.run("UPDATE local_diagnostics SET upload_state = 'uncertain', ever_uncertain = 1, error_code = ?, updated_at = ? WHERE garage_id = ? AND capture_id = ?", [safeCode(code), this.date(), id, diagnosticId]);
+    });
+  }
+  async markDiagnosticRejected(garageId: string, captureId: string, code: string): Promise<void> {
+    const id = uuid(garageId); const diagnosticId = uuid(captureId);
+    await this.transaction(async () => {
+      await this.diagnosticAccess(id);
+      const row = await this.diagnostic(id, diagnosticId);
+      if (row.captured_by !== this.identity.userId || !['sending', 'uncertain'].includes(row.upload_state)) fail('invalid_diagnostic_transition');
+      await this.driver.run('UPDATE local_diagnostics SET upload_state = ?, error_code = ?, updated_at = ? WHERE garage_id = ? AND capture_id = ?', [row.ever_uncertain === 1 ? 'uncertain' : 'rejected', safeCode(code), this.date(), id, diagnosticId]);
+    });
+  }
+  async markDiagnosticSent(garageId: string, captureId: string, input: DiagnosticSession): Promise<void> {
+    const id = uuid(garageId); const diagnosticId = uuid(captureId); const session = validateDiagnosticSession(input);
+    await this.transaction(async () => {
+      await this.diagnosticAccess(id);
+      const saved = this.decodeDiagnostic(await this.diagnostic(id, diagnosticId));
+      if (session.garageId !== id || session.id !== diagnosticId || session.capturedBy !== saved.capturedBy || saved.capturedBy !== this.identity.userId || JSON.stringify(session.capture) !== JSON.stringify(saved.capture) || !['sending', 'uncertain', 'sent'].includes(saved.uploadState)) fail('invalid_diagnostic_session');
+      if (saved.serverSession && saved.serverSession.receivedAt !== session.receivedAt) fail('invalid_diagnostic_session');
+      await this.driver.run("UPDATE local_diagnostics SET upload_state = 'sent', server_session_json = ?, error_code = NULL, updated_at = ? WHERE garage_id = ? AND capture_id = ?", [JSON.stringify(session), this.date(), id, diagnosticId]);
+    });
+  }
+  async cacheDiagnostics(garageId: string, inputs: DiagnosticSession[]): Promise<void> {
+    const id = uuid(garageId);
+    if (!Array.isArray(inputs) || inputs.length > 100) fail('invalid_diagnostic_session');
+    const sessions = inputs.map(validateDiagnosticSession);
+    if (sessions.some(session => session.garageId !== id) || new Set(sessions.map(session => session.id)).size !== sessions.length) fail('scope_mismatch');
+    await this.transaction(async () => {
+      await this.diagnosticAccess(id);
+      for (const session of sessions) {
+        const row = await this.one<DiagnosticRow>('SELECT * FROM local_diagnostics WHERE capture_id = ?', [session.id]);
+        if (row) {
+          const saved = this.decodeDiagnostic(row);
+          if (saved.garageId !== id || saved.capturedBy !== session.capturedBy || JSON.stringify(saved.capture) !== JSON.stringify(session.capture) || saved.serverSession && saved.serverSession.receivedAt !== session.receivedAt) fail('diagnostic_conflict');
+          await this.driver.run("UPDATE local_diagnostics SET upload_state = 'sent', server_session_json = ?, error_code = NULL, updated_at = ? WHERE garage_id = ? AND capture_id = ?", [JSON.stringify(session), this.date(), id, session.id]);
+        } else {
+          await this.driver.run("INSERT INTO local_diagnostics (capture_id, garage_id, vehicle_id, captured_by, capture_json, operation_id, upload_state, server_session_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'sent', ?, ?, ?)", [session.id, id, session.vehicleId, session.capturedBy, JSON.stringify(session.capture), this.nextId(), JSON.stringify(session), session.capture.startedAt, this.date()]);
+        }
+      }
     });
   }
 
@@ -352,6 +511,7 @@ export class MobileLocalStore implements LocalRecordStore {
     await this.driver.run('DELETE FROM local_snapshots WHERE garage_id = ?', [id]);
     await this.driver.run('DELETE FROM local_drafts WHERE garage_id = ?', [id]);
     await this.driver.run('DELETE FROM local_mappings WHERE garage_id = ?', [id]);
+    await this.driver.run('DELETE FROM local_diagnostics WHERE garage_id = ?', [id]);
   }
   async clearGarage(garageId: string): Promise<void> { const id = uuid(garageId); await this.transaction(async () => { await this.access(id, false); await this.clearGarageRows(id); }); }
   async lockAccess(): Promise<void> {

@@ -18,7 +18,9 @@ The native iPhone and Android application adds secure sign-in, encrypted local r
 
 Phase 5 adds foreground Bluetooth discovery and the documented OBDLink CX connection profile, including permission handling, adapter identification, bounded command framing and manual recovery. Physical CX/vehicle validation remains pending because the adapter has not yet been purchased. See [adapter implementation](docs/phase-5-adapter-connection.md) and [physical acceptance](docs/phase-5-hardware-validation.md).
 
-An explicit demonstration mode contains separate fictional records and simulated diagnostic readings. Actual vehicle diagnostic requests, coding and automatic synchronization remain later phases. The saved web workshop needs a working API connection. Mobile offline access lasts only until the last validated session expiry; reconnecting refreshes permissions and does not submit drafts automatically.
+Phase 6 adds a bounded standard CAN emissions engine with per-ECU fault codes, supported readings, VIN and freeze-frame data. Native captures are checkpointed in encrypted storage and uploaded explicitly; the web dashboard reads saved results. The implementation is awaiting physical comparison with a reference tool and has zero qualified vehicle configurations. See [diagnostic engine](docs/phase-6-diagnostics.md) and [reference validation](docs/phase-6-reference-validation.md).
+
+An explicit demonstration mode contains separate fictional records and simulated diagnostic readings. Verified coding and automatic synchronization remain later phases. The saved web workshop needs a working API connection. Mobile offline access lasts only until the last validated session expiry; reconnecting refreshes permissions and does not submit drafts or diagnostic results automatically.
 
 The mobile application requires a custom native build with SQLCipher, SecureStore and the BLE native module. Expo Go does not provide this application's native configuration. See [mobile development](apps/mobile/README.md) and [verification status](docs/status.md).
 
@@ -37,9 +39,9 @@ The vehicle coverage goal is 2013–2027. Actual support will be recorded by veh
 | Workspace | Purpose |
 |---|---|
 | apps/web | Authenticated workshop, garage accounts and separate fictional demonstration |
-| apps/mobile | Native accounts, encrypted local records, CX adapter connection and separate demonstration |
-| apps/api | Account, team and workshop transaction API plus diagnostic simulation |
-| packages/core | Shared workshop contracts, money calculations and diagnostic simulator |
+| apps/mobile | Native accounts, encrypted local records, guarded CX captures and separate demonstration |
+| apps/api | Account, team, workshop transactions and append-only diagnostic evidence |
+| packages/core | Workshop contracts, money calculations, bounded OBD decoding and separate simulator |
 | packages/database | PostgreSQL migrations, tenant isolation and restricted runtime access |
 | docs | Architecture, implementation status and product requirements |
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AdapterController } from '../src/adapter/controller.ts';
 import { adapterAccessFor, bindAdapterAccess } from '../src/adapter/access.ts';
 import { AdapterError } from '../src/adapter/contracts.ts';
-import type { AdapterCandidate, AdapterIdentity, AdapterSerialPort, BleCentral, BluetoothState } from '../src/adapter/contracts.ts';
+import type { AdapterCandidate, AdapterCommand, AdapterIdentity, AdapterReply, AdapterSerialPort, BleCentral, BluetoothState, DiagnosticCommandSession } from '../src/adapter/contracts.ts';
 import type { MobileState } from '../src/mobile-controller.ts';
 
 const candidate: AdapterCandidate = { id: 'fictional-cx', name: 'OBDLink CX', rssi: -50 };
@@ -255,4 +255,119 @@ test('mobile authorization binding accepts valid offline technicians and synchro
     assert.equal(controller.getState().access, false); assert.equal(adapterAccessFor(state), null);
     state.session!.garages[0]!.permissions = ['diagnostics:run']; state.phase = 'locked'; listener!(); assert.equal(controller.getState().access, false);
   } finally { unbind(); assert.equal(removed, true); await controller.dispose(); }
+});
+
+function diagnosticFixture(command?: (value: AdapterCommand, signal?: AbortSignal) => Promise<AdapterReply>) {
+  const commands: AdapterCommand[] = [];
+  const context = fixture({ identify: async port => ({ identity, channel: {
+    command: async (value, options) => { commands.push(value); return command ? command(value, options?.signal) : { command: value, lines: ['OK'], raw: 'OK\r>' }; },
+    close: () => port.close(),
+  } }) });
+  return { ...context, commands };
+}
+
+test('diagnostic lease exposes only reviewed commands and expires before a retained session can write', async () => {
+  const context = diagnosticFixture(); let session: DiagnosticCommandSession | null = null;
+  try {
+    await discover(context); await context.controller.connect(candidate.id);
+    const result = await context.controller.runDiagnostic(async current => {
+      session = current; assert.ok(Object.isFrozen(current)); assert.ok(Object.isFrozen(current.identity));
+      await current.command('STP33'); await current.command('0100');
+      await assert.rejects(current.command('04' as Parameters<DiagnosticCommandSession['command']>[0]), { message: 'command_failed' });
+      return 'finished';
+    });
+    assert.equal(result, 'finished'); assert.deepEqual(context.commands, ['STP33', '0100']);
+    await assert.rejects(session!.command('03'), { message: 'connection_lost' });
+    assert.deepEqual(context.commands, ['STP33', '0100']); assert.equal(context.controller.getState().phase, 'ready');
+  } finally { await context.controller.dispose(); }
+});
+
+test('a synchronous callback returning with an unawaited command closes the lease and fences its late reply', async () => {
+  const response = deferred<AdapterReply>(); const context = diagnosticFixture(() => response.promise);
+  let outstanding: Promise<AdapterReply> | null = null;
+  try {
+    await discover(context); await context.controller.connect(candidate.id);
+    const callback = ((session: DiagnosticCommandSession) => { outstanding = session.command('0100'); void outstanding.catch(() => {}); return 'returned'; }) as unknown as (session: DiagnosticCommandSession) => Promise<string>;
+    await assert.rejects(context.controller.runDiagnostic(callback), { message: 'command_failed' });
+    assert.equal(context.controller.getState().identity, null); assert.equal(context.central.ports[0]!.closes, 1); assert.deepEqual(context.commands, ['0100']);
+    response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' });
+    await assert.rejects(outstanding!, { message: 'connection_lost' });
+    await settle(); assert.deepEqual(context.commands, ['0100']);
+  } finally { response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await context.controller.dispose(); }
+});
+
+test('diagnostic leases and individual commands cannot overlap', async () => {
+  const response = deferred<AdapterReply>(); const context = diagnosticFixture(() => response.promise);
+  try {
+    await discover(context); await context.controller.connect(candidate.id);
+    const run = context.controller.runDiagnostic(async session => {
+      const first = session.command('0100');
+      await assert.rejects(session.command('03'), { message: 'command_failed' });
+      return first;
+    });
+    await settle(); await assert.rejects(context.controller.runDiagnostic(async () => 'second'), { message: 'command_failed' });
+    assert.deepEqual(context.commands, ['0100']);
+    response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' });
+    await run; assert.equal(context.controller.getState().phase, 'ready');
+  } finally { response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await context.controller.dispose(); }
+});
+
+test('cancellation closes an active diagnostic lease without allowing a late write or retry', async () => {
+  const response = deferred<AdapterReply>(); const context = diagnosticFixture(() => response.promise); const abort = new AbortController();
+  let retained: DiagnosticCommandSession | null = null;
+  try {
+    await discover(context); await context.controller.connect(candidate.id);
+    const run = context.controller.runDiagnostic(async session => { retained = session; await session.command('0100'); await session.command('03'); }, abort.signal);
+    const rejected = assert.rejects(run, { message: 'cancelled' }); await settle(); abort.abort(); await rejected;
+    assert.equal(context.controller.getState().identity, null); assert.equal(retained!.signal.aborted, true);
+    response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await settle();
+    await assert.rejects(retained!.command('07'), { message: 'connection_lost' }); assert.deepEqual(context.commands, ['0100']); assert.equal(context.central.connects, 1);
+  } finally { response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await context.controller.dispose(); }
+});
+
+test('foreground and current access are rechecked before every diagnostic command', async () => {
+  for (const change of ['background', 'scope', 'expiry'] as const) {
+    const wait = deferred<void>(); const context = diagnosticFixture(); let retained: DiagnosticCommandSession | null = null;
+    try {
+      await discover(context); await context.controller.connect(candidate.id);
+      const run = context.controller.runDiagnostic(async session => { retained = session; await session.command('0100'); await wait.promise; });
+      const rejected = assert.rejects(run, { message: change === 'background' ? 'backgrounded' : change === 'expiry' ? 'access_required' : 'connection_lost' }); await settle();
+      if (change === 'background') context.controller.setForeground(false);
+      else if (change === 'scope') context.controller.setAccess({ scope: 'other-garage', expiresAt: 100_000 });
+      else context.setTime(100_001);
+      await assert.rejects(retained!.command('03'), { message: change === 'background' ? 'backgrounded' : change === 'expiry' ? 'access_required' : 'connection_lost' });
+      await rejected; wait.resolve(); await settle();
+      assert.deepEqual(context.commands, ['0100']); assert.equal(context.controller.getState().identity, null);
+      if (change === 'background') { context.controller.setForeground(true); await settle(); assert.equal(context.central.connects, 1); }
+    } finally { wait.resolve(); await context.controller.dispose(); }
+  }
+});
+
+test('radio/link loss aborts the lease and never reconnects or replays queued work', async () => {
+  for (const loss of ['radio', 'link'] as const) {
+    const response = deferred<AdapterReply>(); const context = diagnosticFixture(() => response.promise);
+    try {
+      await discover(context); await context.controller.connect(candidate.id);
+      const run = context.controller.runDiagnostic(async session => { await session.command('0100'); await session.command('03'); });
+      const rejected = assert.rejects(run, { message: loss === 'radio' ? 'bluetooth_off' : 'connection_lost' }); await settle();
+      if (loss === 'radio') context.central.change('off'); else context.central.ports[0]!.listener!();
+      await rejected; response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await settle();
+      assert.deepEqual(context.commands, ['0100']); assert.equal(context.central.connects, 1); assert.equal(context.controller.getState().identity, null);
+      if (loss === 'radio') { context.central.change('on'); await settle(); assert.equal(context.central.connects, 1); }
+    } finally { response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await context.controller.dispose(); }
+  }
+});
+
+test('the diagnostic lease deadline reports a timeout and fences a late response', async contextTest => {
+  const response = deferred<AdapterReply>(); const context = diagnosticFixture(() => response.promise);
+  try {
+    await discover(context); await context.controller.connect(candidate.id);
+    contextTest.mock.timers.enable({ apis: ['setTimeout'] });
+    const run = context.controller.runDiagnostic(async session => { await session.command('0100'); await session.command('03'); });
+    const rejected = assert.rejects(run, { message: 'command_timeout' }); await settle();
+    contextTest.mock.timers.tick(180_000); await rejected;
+    response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await settle();
+    assert.equal(context.controller.getState().issue, 'command_timeout'); assert.equal(context.controller.getState().identity, null);
+    assert.deepEqual(context.commands, ['0100']); assert.equal(context.central.ports[0]!.closes, 1);
+  } finally { contextTest.mock.timers.reset(); response.resolve({ command: '0100', lines: ['NO DATA'], raw: 'NO DATA\r>' }); await context.controller.dispose(); }
 });

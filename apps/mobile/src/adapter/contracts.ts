@@ -1,4 +1,5 @@
-/** Foreground-only BLE contracts. No vehicle commands or reconnect replay are exposed. */
+import type { ObdAdapterIdentity, ObdCommand } from '@dakzo/core';
+/** Foreground-only BLE contracts. Diagnostic commands require an exclusive session. */
 export type BluetoothState = 'unknown' | 'resetting' | 'unsupported' | 'unauthorized' | 'off' | 'on';
 export type AdapterCandidate = { id: string; name: string | null; rssi: number | null };
 export type ReportedAdapterIdentity = { manufacturer: string | null; model: string | null; firmware: string | null; software: string | null };
@@ -21,16 +22,14 @@ export interface BleCentral {
 }
 
 export type AdapterProbeCommand = 'ATZ' | 'ATE0' | 'ATL0' | 'ATI' | 'STI' | 'STDI';
-export type AdapterReply = { command: AdapterProbeCommand; lines: readonly string[]; raw: string };
+export type AdapterCommand = AdapterProbeCommand | ObdCommand;
+export type AdapterReply = { command: AdapterCommand; lines: readonly string[]; raw: string };
 export interface AdapterCommandChannel {
-  command(command: AdapterProbeCommand, options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<AdapterReply>;
+  command(command: AdapterCommand, options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<AdapterReply>;
   close(): Promise<void>;
 }
 
-export type AdapterIdentity = {
-  model: 'OBDLink CX'; manufacturer: string; firmware: string; bluetoothFirmware: string | null;
-  chip: 'STN2310'; hardwareRevision: string; elmCompatibility: string;
-};
+export type AdapterIdentity = ObdAdapterIdentity;
 export type AdapterIssue =
   | 'permission_denied' | 'bluetooth_off' | 'bluetooth_unsupported' | 'bluetooth_unavailable'
   | 'location_unavailable' | 'scan_failed' | 'connect_failed' | 'connect_timeout'
@@ -65,4 +64,14 @@ export interface AdapterControllerView {
   reconnect(): Promise<void>;
   disconnect(): Promise<void>;
   dispose(): Promise<void>;
+}
+
+/** A command capability expires when its callback returns or the connection changes. */
+export interface DiagnosticCommandSession {
+  readonly identity: Readonly<AdapterIdentity>;
+  readonly signal: AbortSignal;
+  command(command: ObdCommand): Promise<AdapterReply>;
+}
+export interface DiagnosticAdapterController extends AdapterControllerView {
+  runDiagnostic<T>(work: (session: DiagnosticCommandSession) => Promise<T>, signal?: AbortSignal): Promise<T>;
 }

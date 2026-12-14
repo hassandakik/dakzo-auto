@@ -169,7 +169,7 @@ test('a write failure after a received prompt rejects the operation instead of r
 
 test('blank commands, CR injection, batches and all unlisted AT/ST/vehicle requests are rejected before writing', async () => {
   const port = new FakePort(); port.answer(); const channel = await openAdapterChannel(port);
-  for (const command of ['', '\r', 'ATI\r0100', 'ATI|0100', 'ATZ\n', 'ati', 'ATSH7E0', 'STPX D:04', '0100', '04']) {
+  for (const command of ['', '\r', 'ATI\r0100', 'ATI|0100', 'ATZ\n', 'ati', 'ATSH7E0', 'STPX D:04', '0102', '04', '08', '1003', '2701', '2E123400']) {
     await assert.rejects(channel.command(command as AdapterProbeCommand), code('command_failed'));
   }
   assert.equal(port.writes.length, 0);

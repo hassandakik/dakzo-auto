@@ -104,13 +104,21 @@ Only connection setup and adapter identification are implemented here. Vehicle r
 
 All four Phase 5 software gates have passed. The user confirmed on 14 December 2026 that an adapter has not been purchased, so the [physical verification checklist](phase-5-hardware-validation.md) remains unexecuted. Phase 5 therefore remains **in progress**, with **4 of 12 phases complete and 8 remaining**, until the planned CX is tested with a physical iPhone, Android phone and vehicle. See the [implementation and evidence record](phase-5-adapter-connection.md) and [real-phone development build instructions](../apps/mobile/README.md#start-a-native-development-build).
 
+## Phase 6 engine implementation; verification in progress
+
+The native app now offers explicit standard CAN emissions captures for a selected saved vehicle and optional matching job. It records supported parameters, stored/pending/permanent fault codes, VIN and freeze-frame zero per responding ECU. Unknown code descriptions remain unknown; absent replies are never shown as confirmed empty faults.
+
+Captures are checkpointed to account-scoped encrypted storage. Cancelled or interrupted captures retain their evidence. Explicit result uploads use stable identities and append-only PostgreSQL records; an upload retry cannot send a vehicle command. The authenticated web Diagnostics page reads saved results in English, French and Arabic.
+
+Local typechecks, tests, web build and mobile exports pass. New native Android/iPhone and browser acceptance evidence is being collected; final run references will appear in [the Phase 6 record](phase-6-diagnostics.md). Physical qualification remains unverified with zero qualified configurations. Phase 6 stays in progress pending [reference-tool comparison](phase-6-reference-validation.md).
+
 ## Current limits and remaining work
 
 - Saved web workshop reads and writes need the API. Native encrypted records and manual offline drafts are Phase 4; automatic offline synchronization is Phase 9.
 - Amounts are USD integer cents and quantities use whole units. A tax engine, discounts, fractional quantities and payment-provider processing are not part of these workflows.
 - Payments are recorded receipts, not charges initiated with a card or banking provider. Marking an estimate as sent records its status; it does not send an email or message.
 - Workshop snapshots return the complete initial record set. Large-workshop pagination and search optimization remain scaling work; history already has explicit pagination.
-- The Phase 5 adapter connection software awaits physical CX verification. Vehicle diagnostics, diagnostic reports and verified coding remain Phases 6–8. The 2013–2027 range remains a coverage goal.
+- The Phase 5 adapter connection software awaits physical CX verification. Phase 6 standard-emissions software is implemented and awaits physical reference comparison; diagnostic reports and verified coding remain Phases 7–8. The 2013–2027 range remains a coverage goal.
 - Native simulator/emulator verification covers the Phase 4 and Phase 5 software gates. Physical CX acceptance remains Phase 5; broader physical-phone and workshop pilots, account recovery, email verification, backup recovery, monitoring, deployment and commercial onboarding remain later delivery gates.
 
 This is a development application with verified web and database workflows. It is not a released diagnostic tool. The branch remains a draft pull request, with no production deployment configured.

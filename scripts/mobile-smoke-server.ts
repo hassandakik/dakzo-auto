@@ -9,11 +9,11 @@ import { createApiServer } from '../apps/api/src/server.ts';
 export type NativePlatform = 'android' | 'ios';
 export type NativeSmokeResult = {
   platform: NativePlatform;
-  stage: 'restart-ready' | 'complete';
+  stage: 'restart-ready' | 'diagnostic-restart-ready' | 'complete';
   status: 'waiting' | 'pass' | 'fail';
   checks: string[];
   errorCode?: string;
-  serverVerification?: { customers: number; vehicles: number; jobs: number; receipts: number; customerEvents: number; linked: boolean };
+  serverVerification?: { customers: number; vehicles: number; jobs: number; receipts: number; customerEvents: number; linked: boolean; diagnostics: number; fixtureDiagnosticsOnly: boolean; diagnosticLinked: boolean };
 };
 
 const listen = (server: Server, port: number) => new Promise<void>((accept, reject) => {
@@ -41,6 +41,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
   let roleCreated = false;
   let stopped = false;
   let restartReady = false;
+  let diagnosticRestartReady = false;
   let terminal = false;
   const resultPath = resolve(artifactDirectory, `${platform}-native-result.json`);
   await mkdir(artifactDirectory, { recursive: true });
@@ -78,13 +79,17 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
     const jobs = await admin.query<{ id: string; vehicle_id: string }>('SELECT id, vehicle_id FROM public.jobs WHERE garage_id = $1', [garageId]);
     const receipts = await admin.query('SELECT operation_id FROM public.operation_receipts WHERE garage_id = $1', [garageId]);
     const events = await admin.query("SELECT id FROM public.audit_events WHERE garage_id = $1 AND action = 'customers.created'", [garageId]);
+    const diagnostics = await admin.query<{ vehicle_id: string; job_id: string; source: string; capture_source: string; profile: string; outcome: string; query_count: number }>("SELECT vehicle_id, job_id, source, result->>'source' AS capture_source, result->>'profile' AS profile, result->>'outcome' AS outcome, jsonb_array_length(result->'queries') AS query_count FROM public.diagnostic_sessions WHERE garage_id = $1", [garageId]);
     const verification = {
       customers: customers.rows.length, vehicles: vehicles.rows.length, jobs: jobs.rows.length,
       receipts: receipts.rows.length, customerEvents: events.rows.length,
       linked: customers.rows.length === 1 && vehicles.rows[0]?.customer_id === customers.rows[0]?.id && jobs.rows[0]?.vehicle_id === vehicles.rows[0]?.id,
+      diagnostics: diagnostics.rows.length,
+      fixtureDiagnosticsOnly: diagnostics.rows.length === 1 && diagnostics.rows[0]?.source === 'simulation' && diagnostics.rows[0]?.capture_source === 'fixture' && diagnostics.rows[0]?.profile === 'obd-can-v1' && diagnostics.rows[0]?.outcome === 'complete' && diagnostics.rows[0]?.query_count === 13,
+      diagnosticLinked: diagnostics.rows[0]?.vehicle_id === vehicles.rows[0]?.id && diagnostics.rows[0]?.job_id === jobs.rows[0]?.id,
     };
     if (verification.customers !== 1 || verification.vehicles !== 1 || verification.jobs !== 1
-      || verification.receipts !== 3 || verification.customerEvents !== 1 || !verification.linked) throw new Error('fixture_relationships');
+      || verification.receipts !== 4 || verification.customerEvents !== 1 || !verification.linked || verification.diagnostics !== 1 || !verification.fixtureDiagnosticsOnly || !verification.diagnosticLinked) throw new Error('fixture_relationships');
     return verification;
   }
 
@@ -98,7 +103,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
     const runtimeUrl = new URL(databaseUrl.href); runtimeUrl.username = role; runtimeUrl.password = password;
     runtime = new Database(runtimeUrl.href);
     await runtime.assertRuntimeRole();
-    api = createApiServer({ database: runtime, registrationEnabled: true, allowedOrigins: ['http://127.0.0.1:5173'],
+    api = createApiServer({ database: runtime, registrationEnabled: true, allowDiagnosticFixtures: true, allowedOrigins: ['http://127.0.0.1:5173'],
       onUnexpectedError: () => { console.error('Native fixture API encountered an unexpected error.'); } });
     await listen(api, 4101);
     gateway = createServer(async (request, response) => {
@@ -112,13 +117,15 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
           for await (const chunk of request) { body += String(chunk); if (body.length > 16_384) throw new Error('result_size'); }
           const value = JSON.parse(body) as NativeSmokeResult;
           if (!value || typeof value !== 'object' || Object.keys(value).some(key => !['platform', 'stage', 'status', 'checks', 'errorCode'].includes(key))
-            || value.platform !== platform || !['restart-ready', 'complete'].includes(value.stage)
+            || value.platform !== platform || !['restart-ready', 'diagnostic-restart-ready', 'complete'].includes(value.stage)
             || !['waiting', 'pass', 'fail'].includes(value.status) || !Array.isArray(value.checks) || value.checks.length > 100
             || value.checks.some(check => typeof check !== 'string' || check.length > 200)
             || value.errorCode !== undefined && (typeof value.errorCode !== 'string' || !/^[a-z0-9_]{1,100}$/.test(value.errorCode))) throw new Error('invalid_result');
           if (value.stage === 'restart-ready' && value.status === 'waiting' && !restartReady) {
             restartReady = true;
-          } else if (value.stage === 'complete' && value.status === 'pass' && restartReady) {
+          } else if (value.stage === 'diagnostic-restart-ready' && value.status === 'waiting' && restartReady && !diagnosticRestartReady) {
+            diagnosticRestartReady = true;
+          } else if (value.stage === 'complete' && value.status === 'pass' && diagnosticRestartReady) {
             value.serverVerification = await verifyServerRecords(); terminal = true;
           } else if (value.stage === 'complete' && value.status === 'fail') { terminal = true; }
           else throw new Error('invalid_stage');

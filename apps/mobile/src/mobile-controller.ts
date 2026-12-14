@@ -1,4 +1,4 @@
-import type { Locale, WorkshopMutationResult, WorkshopSnapshot } from '@dakzo/core';
+import type { LocalDiagnostic, Locale, ObdCapture, WorkshopMutationResult, WorkshopSnapshot } from '@dakzo/core';
 import { failureCode, isAccessFailure, isCancelled, isUncertainFailure, MobileApiError } from './errors.ts';
 import { MobileApi, normalizeServerOrigin, parseMobileCredential } from './mobile-api.ts';
 import type { MobileCredential, MobileGarage, MobileLogin, MobileRegistration, MobileSession } from './mobile-api.ts';
@@ -154,9 +154,16 @@ export class MobileController {
     this.publish({ session, selectedGarageId, ...(scopeChanged ? { snapshot: null, drafts: [] } : {}) });
     try {
       await this.options.vault.saveCredential(credential);
-      if (!this.store) this.store = await this.options.stores.open({ origin: credential.origin, userId: credential.userId });
+      if (this.disposed) throw new MobileApiError('request_cancelled');
+      if (!this.store) {
+        const opened = await this.options.stores.open({ origin: credential.origin, userId: credential.userId });
+        if (this.disposed) { await opened.close(); throw new MobileApiError('request_cancelled'); }
+        this.store = opened;
+      }
       await this.store.saveAccount({ user: session.user, garages: session.garages, expiresAt: session.expiresAt, verifiedAt, selectedGarageId });
+      if (this.disposed) throw new MobileApiError('request_cancelled');
     } catch {
+      if (this.disposed) throw new MobileApiError('request_cancelled');
       try { await this.lockRevoked(); } catch { /* Memory has already been cleared even if the vault is unavailable. */ }
       throw new MobileApiError('local_access_unavailable');
     }
@@ -249,6 +256,76 @@ export class MobileController {
     });
   }
   selectedGarage(): MobileGarage | null { return this.state.session?.garages.find(item => item.id === this.state.selectedGarageId) ?? null; }
+
+  /** Narrow data-only bridge. Vehicle command capabilities never enter API/storage code. */
+  private diagnosticContext(permission: 'diagnostics:read' | 'diagnostics:run') {
+    this.assertActive();
+    const garage = this.selectedGarage();
+    if (!['online', 'offline'].includes(this.state.phase) || !garage?.permissions.includes(permission)) throw new MobileApiError('permission_denied', 403);
+    const scope = () => JSON.stringify([this.generation, this.state.origin, this.state.session?.user?.id, this.state.selectedGarageId, this.selectedGarage()?.role, [...(this.selectedGarage()?.permissions ?? [])].sort()]);
+    const token = scope(); const store = this.store!; const api = this.api!;
+    const current = () => !this.disposed && token === scope() && store === this.store && ['online', 'offline'].includes(this.state.phase);
+    return { garageId: garage.id, store, api, current, assert: () => {
+      this.assertActive();
+      if (!current()) throw new MobileApiError('request_cancelled');
+    } };
+  }
+  async listDiagnostics(): Promise<LocalDiagnostic[]> {
+    const context = this.diagnosticContext('diagnostics:read');
+    const records = await context.store.listDiagnostics(context.garageId); context.assert(); return records;
+  }
+  async beginDiagnostic(capture: ObdCapture): Promise<LocalDiagnostic> {
+    const context = this.diagnosticContext('diagnostics:run');
+    const record = await context.store.beginDiagnostic(context.garageId, capture); context.assert(); return record;
+  }
+  async checkpointDiagnostic(capture: ObdCapture): Promise<LocalDiagnostic> {
+    const context = this.diagnosticContext('diagnostics:run');
+    const record = await context.store.checkpointDiagnostic(context.garageId, capture); context.assert(); return record;
+  }
+  async interruptDiagnostic(origin: string, userId: string, garageId: string, id: string): Promise<void> {
+    this.assertActive();
+    if (this.disposed || origin !== this.state.origin || userId !== this.state.session?.user?.id || !this.state.session.garages.some(garage => garage.id === garageId && garage.permissions.includes('diagnostics:read'))) return;
+    await this.store!.interruptDiagnostic(garageId, id);
+  }
+  async refreshDiagnostics(): Promise<void> {
+    const context = this.diagnosticContext('diagnostics:read');
+    if (this.state.phase !== 'online' || this.explicitOffline) throw new MobileApiError('reconnect_before_send', 409);
+    const seen = new Set<string>(); let cursor: string | undefined;
+    try {
+      // A bounded refresh of the most recent 1,000 records; older records remain on the server.
+      for (let pageNumber = 0; pageNumber < 20; pageNumber++) {
+        const page = await context.api.diagnosticSessions(context.garageId, undefined, cursor); context.assert();
+        for (const session of page.sessions) { if (seen.has(session.id)) throw new MobileApiError('invalid_response'); seen.add(session.id); }
+        await context.store.cacheDiagnostics(context.garageId, page.sessions); context.assert();
+        if (!page.nextCursor) break;
+        if (page.nextCursor === cursor) throw new MobileApiError('invalid_response'); cursor = page.nextCursor;
+      }
+    } catch (error) { if (isAccessFailure(error) && context.current()) await this.lockRevoked(); throw error; }
+  }
+  async uploadDiagnostic(id: string): Promise<void> {
+    await this.exclusive('sending', () => this.sendDiagnostic(id));
+  }
+  private async sendDiagnostic(id: string): Promise<void> {
+    const context = this.diagnosticContext('diagnostics:run');
+    if (this.state.phase !== 'online' || this.explicitOffline) throw new MobileApiError('reconnect_before_send', 409);
+    let prepared = false;
+    try {
+      const session = await context.api.session(); context.assert();
+      await this.saveSession(session); context.assert();
+      const upload = await context.store.prepareDiagnosticUpload(context.garageId, id); prepared = true; context.assert();
+      const result = await context.api.uploadDiagnostic(context.garageId, upload); context.assert();
+      await context.store.markDiagnosticSent(context.garageId, id, result.session); context.assert();
+    } catch (error) {
+      if (prepared) {
+        try {
+          if (isUncertainFailure(error) || isCancelled(error) || isAccessFailure(error)) await context.store.markDiagnosticUncertain(context.garageId, id, failureCode(error));
+          else await context.store.markDiagnosticRejected(context.garageId, id, failureCode(error));
+        } catch { /* Revoked/closed storage is not reopened by a late HTTP result. */ }
+      }
+      if (isAccessFailure(error) && context.current()) await this.lockRevoked();
+      throw error;
+    }
+  }
 
   async saveDraft(input: DraftInput): Promise<LocalDraft> {
     return this.exclusive('saving_local', async () => {

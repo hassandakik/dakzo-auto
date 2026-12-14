@@ -68,7 +68,7 @@ const rejectsCode = (code: string) => (error: unknown) => error instanceof Local
 test('SQLite migrations and full garage snapshots survive an actual file close and reopen', async () => {
   const context = await fixture();
   await context.store.initialize();
-  assert.equal(context.db.prepare('SELECT count(*) AS count FROM local_migrations').get()!.count, 1);
+  assert.equal(context.db.prepare('SELECT count(*) AS count FROM local_migrations').get()!.count, 2);
   const before = await context.store.readSnapshot(garageId);
   assert.equal(before?.customers[0]?.notes, 'Line one\nسطر ثانٍ');
   await reopen(context);

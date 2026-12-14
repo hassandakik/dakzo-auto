@@ -1,10 +1,12 @@
 import { AdapterError } from './contracts.ts';
-import type { AdapterCommandChannel, AdapterIdentity, AdapterIssue, AdapterProbeCommand, AdapterReply, AdapterSerialPort, ReportedAdapterIdentity } from './contracts.ts';
+import { isObdCommand, isObdRequest } from '@dakzo/core';
+import type { AdapterCommand, AdapterCommandChannel, AdapterIdentity, AdapterIssue, AdapterProbeCommand, AdapterReply, AdapterSerialPort, ReportedAdapterIdentity } from './contracts.ts';
 
 // CX's UART profile supports acknowledged writes. Keeping chunks at the default
 // ATT payload size avoids relying on an unqualified negotiated MTU.
 const WRITE_BYTES = 20;
 const RESPONSE_BYTES = 16_384;
+const DIAGNOSTIC_RESPONSE_BYTES = 32_768;
 const MAX_PENDING = 8;
 const COMMAND_TIMEOUT_MS = 5_000;
 const SUBSCRIPTION_TIMEOUT_MS = 15_000;
@@ -18,7 +20,7 @@ export type AdapterChannelOptions = {
 };
 
 type PendingCommand = {
-  command: AdapterProbeCommand;
+  command: AdapterCommand;
   resolve: (reply: AdapterReply) => void;
   reject: (error: AdapterError) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -54,14 +56,14 @@ function boundedCleanup(operation: Promise<void>, timeoutMs: number): Promise<vo
   });
 }
 
-function parseReply(command: AdapterProbeCommand, raw: string): AdapterReply {
+function parseReply(command: AdapterCommand, raw: string): AdapterReply {
   const lines = raw.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
   if (lines[0]?.toUpperCase() === command) lines.shift();
-  if (!lines.length || lines.length > 64) throw new AdapterError('invalid_response');
+  if (!lines.length || lines.length > (isObdRequest(command) ? 640 : 64)) throw new AdapterError('invalid_response');
   if (lines.some(line => line === '?' || /^(?:ERROR(?::|$)|STOPPED$|BUFFER FULL$|UART RX OVERFLOW$)/i.test(line))) {
     throw new AdapterError('command_failed');
   }
-  if ((command === 'ATE0' || command === 'ATL0') && (lines.length !== 1 || lines[0] !== 'OK')) {
+  if ((command === 'ATE0' || command === 'ATL0' || (isObdCommand(command) && !isObdRequest(command) && command !== 'STPR')) && (lines.length !== 1 || lines[0] !== 'OK')) {
     throw new AdapterError('invalid_response');
   }
   return { command, lines: Object.freeze(lines), raw };
@@ -148,9 +150,9 @@ class SerialChannel implements AdapterCommandChannel {
     if (!this.opened) throw new AdapterError('connection_lost');
   }
 
-  command(command: AdapterProbeCommand, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<AdapterReply> {
+  command(command: AdapterCommand, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<AdapterReply> {
     if (this.terminal) return Promise.reject(this.terminal);
-    if (!this.opened || typeof command !== 'string' || !commands.has(command)) return Promise.reject(new AdapterError('command_failed'));
+    if (!this.opened || typeof command !== 'string' || (!commands.has(command) && !isObdCommand(command))) return Promise.reject(new AdapterError('command_failed'));
     let timeoutMs: number;
     try { timeoutMs = timeout(options.timeoutMs, COMMAND_TIMEOUT_MS); } catch (error) { return Promise.reject(error); }
     if (options.signal?.aborted) {
@@ -205,7 +207,8 @@ class SerialChannel implements AdapterCommandChannel {
 
   private receive(bytes: Uint8Array): void {
     if (this.terminal) return;
-    if (!(bytes instanceof Uint8Array) || bytes.length > RESPONSE_BYTES) {
+    const maximum = this.active && isObdRequest(this.active.command) ? DIAGNOSTIC_RESPONSE_BYTES : RESPONSE_BYTES;
+    if (!(bytes instanceof Uint8Array) || bytes.length > maximum) {
       this.invalidate(new AdapterError(bytes instanceof Uint8Array ? 'response_overflow' : 'invalid_response'));
       return;
     }
@@ -223,7 +226,7 @@ class SerialChannel implements AdapterCommandChannel {
       return;
     }
     item.receivedBytes += bytes.length;
-    if (item.receivedBytes > RESPONSE_BYTES) { this.invalidate(new AdapterError('response_overflow')); return; }
+    if (item.receivedBytes > maximum) { this.invalidate(new AdapterError('response_overflow')); return; }
 
     for (const byte of bytes) {
       if (item.prompt) {

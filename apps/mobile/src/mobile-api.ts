@@ -1,6 +1,8 @@
-import type { Locale, WorkshopMutationResult, WorkshopSnapshot, WorkshopRole } from '@dakzo/core';
+import { validateObdCapture } from '@dakzo/core';
+import type { DiagnosticSession, DiagnosticSessionPage, DiagnosticUpload, DiagnosticUploadResult, Locale, WorkshopMutationResult, WorkshopSnapshot, WorkshopRole } from '@dakzo/core';
 import { MobileApiError } from './errors.ts';
 import { parseWorkshopMutation, parseWorkshopSnapshot } from './workshop-parse.ts';
+import { validateDiagnosticSession } from './storage/diagnostic-validation.ts';
 
 export type MobileUser = { id: string; email: string; displayName: string; locale: Locale };
 export type MobileGarage = { id: string; name: string; currency: 'USD'; role: WorkshopRole; permissions: string[] };
@@ -136,5 +138,34 @@ export class MobileApi {
     if (!identifier(garageId) || !identifier(request.body.operationId) || !/^\/(customers|vehicles|jobs|appointments)(?:\/[0-9a-f-]{36}(?:\/(archive|check-in))?)?$/.test(request.path)) throw new MobileApiError('invalid_operation', 400);
     if (!this.credentialIsCurrent()) throw new MobileApiError('authentication_required', 401);
     return parseWorkshopMutation(await this.request('/api/v1/garages/' + garageId + '/workshop' + request.path, request.method, request.body));
+  }
+  async diagnosticSessions(garageId: string, vehicleId?: string, cursor?: string, signal?: AbortSignal): Promise<DiagnosticSessionPage> {
+    if (!identifier(garageId) || vehicleId !== undefined && !identifier(vehicleId) || cursor !== undefined && !identifier(cursor)) throw new MobileApiError('invalid_input', 400);
+    const query = [vehicleId ? 'vehicleId=' + vehicleId : '', cursor ? 'cursor=' + cursor : ''].filter(Boolean).join('&');
+    const result = await this.request('/api/v1/garages/' + garageId + '/diagnostics' + (query ? '?' + query : ''), 'GET', undefined, signal);
+    if (!object(result) || Object.keys(result).length !== 2 || !Array.isArray(result.sessions) || result.sessions.length > 50 || result.nextCursor !== null && !identifier(result.nextCursor)) return bad();
+    let sessions: DiagnosticSession[];
+    try { sessions = result.sessions.map(validateDiagnosticSession); } catch { return bad(); }
+    if (new Set(sessions.map(session => session.id)).size !== sessions.length || sessions.some(session => session.garageId !== garageId || vehicleId && session.vehicleId !== vehicleId) || result.nextCursor !== null && result.nextCursor !== sessions.at(-1)?.id) return bad();
+    return { sessions, nextCursor: result.nextCursor as string | null };
+  }
+  async diagnosticSession(garageId: string, id: string, signal?: AbortSignal): Promise<DiagnosticSession> {
+    if (!identifier(garageId) || !identifier(id)) throw new MobileApiError('invalid_input', 400);
+    const result = await this.request('/api/v1/garages/' + garageId + '/diagnostics/' + id, 'GET', undefined, signal);
+    let session: DiagnosticSession;
+    try { session = validateDiagnosticSession(result); } catch { return bad(); }
+    if (session.garageId !== garageId || session.id !== id) return bad();
+    return session;
+  }
+  async uploadDiagnostic(garageId: string, upload: DiagnosticUpload): Promise<DiagnosticUploadResult> {
+    if (!identifier(garageId) || !identifier(upload.operationId)) throw new MobileApiError('invalid_input', 400);
+    const capture = validateObdCapture(upload.capture);
+    if (!this.credentialIsCurrent()) throw new MobileApiError('authentication_required', 401);
+    const result = await this.request('/api/v1/garages/' + garageId + '/diagnostics', 'POST', { operationId: upload.operationId, capture });
+    if (!object(result) || Object.keys(result).length !== 2 || typeof result.replayed !== 'boolean') return bad();
+    let session: DiagnosticSession;
+    try { session = validateDiagnosticSession(result.session); } catch { return bad(); }
+    if (session.garageId !== garageId || session.id !== capture.id || JSON.stringify(session.capture) !== JSON.stringify(capture) || session.capturedBy !== this.credential?.userId) return bad();
+    return { session, replayed: result.replayed };
   }
 }

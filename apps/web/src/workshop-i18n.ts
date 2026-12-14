@@ -12,6 +12,7 @@ const messages = {
   history: ['Activity history', 'Historique des activités', 'سجل النشاط'],
   account: ['Garage account', 'Compte du garage', 'حساب الورشة'],
   diagnostics: ['Diagnostics', 'Diagnostics', 'التشخيص'],
+  diagnosticsSubtitle: ['Review shared emissions observations and their coverage.', 'Consultez les observations antipollution partagées et leur couverture.', 'راجع قراءات الانبعاثات المشتركة ونطاق دعمها.'],
   coding: ['Coding', 'Codage', 'البرمجة'],
   workshop: ['Workshop', 'Atelier', 'الورشة'],
   navigation: ['Workshop navigation', 'Navigation de l’atelier', 'التنقل في الورشة'],

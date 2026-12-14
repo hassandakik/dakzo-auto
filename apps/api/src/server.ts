@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { SimulationAdapter } from '@dakzo/core';
+import { OBD_PROFILE_VERSION, OBD_PROTOCOLS, SimulationAdapter } from '@dakzo/core';
 import type { Database } from '@dakzo/database';
 import { AccountService } from './accounts.ts';
 import type { AuthenticatedSession, Registration } from './accounts.ts';
@@ -12,6 +12,8 @@ import type { SessionCredential } from './security.ts';
 import { allowFields, emailField, invitationField, localeField, readJson, roleField, textField, uuidField } from './validation.ts';
 import { WorkshopService } from './workshop.ts';
 import { workshopRoute } from './workshop-routes.ts';
+import { DiagnosticsService } from './diagnostics.ts';
+import { diagnosticRoute } from './diagnostic-routes.ts';
 
 export type ApiOptions = {
   database?: Database;
@@ -21,6 +23,8 @@ export type ApiOptions = {
   now?: () => Date;
   rateLimit?: RateLimitOptions;
   onUnexpectedError?: (error: unknown) => void;
+  /** Isolated test servers only. Production defaults to rejecting fixture evidence. */
+  allowDiagnosticFixtures?: boolean;
 };
 
 export function createApiServer(options: ApiOptions = {}) {
@@ -28,6 +32,7 @@ export function createApiServer(options: ApiOptions = {}) {
   const secureCookies = options.secureCookies ?? false;
   const service = options.database ? new AccountService(options.database, options) : null;
   const workshop = options.database ? new WorkshopService(options.database, options) : null;
+  const diagnostics = options.database ? new DiagnosticsService(options.database, options) : null;
   const ready = options.database ? options.database.assertRuntimeRole().then(() => true, () => false) : Promise.resolve(false);
   const limiter = new AuthRateLimiter(options.rateLimit);
 
@@ -68,6 +73,7 @@ export function createApiServer(options: ApiOptions = {}) {
           realVehicleCommands: false, synchronizationImplemented: false,
           accountsConfigured: !!service,
           workshopConfigured: !!workshop,
+          diagnosticStorageConfigured: !!diagnostics,
         });
         return;
       }
@@ -75,9 +81,10 @@ export function createApiServer(options: ApiOptions = {}) {
         send(200, {
           source: 'development-catalog', supportedLocales: ['en', 'ar', 'fr'], currency: 'USD',
           vehicleYearTarget: { from: 2013, to: 2027 }, verifiedVehicleConfigurations: [],
-          realVehicleCommands: false, available: ['simulated-diagnostics', ...(service ? ['native-mobile-accounts'] : []), ...(workshop ? ['persistent-garage-operations'] : [])],
+          realVehicleCommands: false, available: ['simulated-diagnostics', 'native-read-only-standard-emissions-profile', ...(service ? ['native-mobile-accounts'] : []), ...(workshop ? ['persistent-garage-operations'] : []), ...(diagnostics ? ['diagnostic-evidence-storage'] : [])],
           accountsConfigured: !!service,
-          planned: ['bluetooth-connection', 'vehicle-diagnostics', 'verified-coding', 'garage-synchronization'],
+          diagnostics: { profile: OBD_PROFILE_VERSION, softwareImplemented: true, execution: 'native-device-only', adapter: 'OBDLink CX', protocols: OBD_PROTOCOLS, scope: 'standard-emissions', physicalQualification: 'pending', physicallyQualifiedConfigurations: [], serverVehicleWrites: false },
+          planned: ['physical-vehicle-qualification', 'enhanced-manufacturer-diagnostics', 'verified-coding', 'garage-synchronization'],
         });
         return;
       }
@@ -148,6 +155,10 @@ export function createApiServer(options: ApiOptions = {}) {
       }
 
       const session = await requireSession(accounts, method !== 'GET', credential);
+      if (diagnostics && path.includes('/diagnostics')) {
+        const handled = await diagnosticRoute(diagnostics, session.user.id, request);
+        if (handled) { send(handled.status, handled.data); return; }
+      }
       if (workshop && path.includes('/workshop')) {
         const handled = await workshopRoute(workshop, session.user.id, request);
         if (handled) { send(handled.status, handled.data); return; }

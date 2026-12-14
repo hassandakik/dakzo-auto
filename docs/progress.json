@@ -39,7 +39,7 @@
     {
       "id": 6,
       "title": "Validated diagnostic engine",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.",
       "completion": "Compare vehicle results with reference tools and record exact supported configurations."
     },

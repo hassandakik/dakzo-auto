@@ -14,8 +14,12 @@ test('API identifies simulation and provides no real coding endpoint', async (t)
   assert.equal(health.realVehicleCommands, false);
   assert.equal(health.synchronizationImplemented, false);
   const catalogResponse = await fetch(`${base}/api/v1/capabilities`);
-  const catalog = await catalogResponse.json() as { verifiedVehicleConfigurations: unknown[] };
+  const catalog = await catalogResponse.json() as { verifiedVehicleConfigurations: unknown[]; diagnostics: { softwareImplemented: boolean; physicalQualification: string; physicallyQualifiedConfigurations: unknown[]; serverVehicleWrites: boolean } };
   assert.deepEqual(catalog.verifiedVehicleConfigurations, []);
+  assert.equal(catalog.diagnostics.softwareImplemented, true);
+  assert.equal(catalog.diagnostics.physicalQualification, 'pending');
+  assert.deepEqual(catalog.diagnostics.physicallyQualifiedConfigurations, []);
+  assert.equal(catalog.diagnostics.serverVehicleWrites, false);
   const scanResponse = await fetch(`${base}/api/v1/demo/scan`, { method: 'POST' });
   assert.equal(scanResponse.status, 200);
   const scan = await scanResponse.json() as Record<string, unknown>;

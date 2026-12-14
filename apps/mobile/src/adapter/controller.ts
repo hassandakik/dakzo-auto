@@ -1,6 +1,8 @@
 import { AdapterError, adapterIssue } from './contracts.ts';
 import type { AdapterAccess, AdapterCandidate, AdapterCommandChannel, AdapterControllerView, AdapterIdentity, AdapterIssue, AdapterPhase, AdapterSerialPort, AdapterState, BleCentral, BluetoothState } from './contracts.ts';
 import { identifyAdapter } from './serial-channel.ts';
+import { isObdCommand } from '@dakzo/core';
+import type { DiagnosticAdapterController, DiagnosticCommandSession } from './contracts.ts';
 
 type Operation = { generation: number; abort: AbortController };
 type Identified = { channel: AdapterCommandChannel; identity: AdapterIdentity };
@@ -15,8 +17,8 @@ export type AdapterControllerOptions = {
 const radioIssue = (state: BluetoothState): AdapterIssue => state === 'off' ? 'bluetooth_off' : state === 'unsupported' ? 'bluetooth_unsupported' : state === 'unauthorized' ? 'permission_denied' : 'bluetooth_unavailable';
 const inFlight = (phase: AdapterPhase) => ['preparing', 'connecting', 'identifying', 'disconnecting'].includes(phase);
 
-/** A foreground-only, explicitly operated adapter connection. It never sends vehicle requests. */
-export class AdapterController implements AdapterControllerView {
+/** A foreground-only connection with an exclusive, bounded diagnostic capability. */
+export class AdapterController implements DiagnosticAdapterController {
   private state: AdapterState = { phase: 'idle', radio: 'unknown', candidates: [], selected: null, identity: null, issue: null, connectedAt: null, access: false, foreground: true };
   private listeners = new Set<() => void>();
   private access: AdapterAccess = null;
@@ -33,6 +35,7 @@ export class AdapterController implements AdapterControllerView {
   private removeRadio: () => void;
   private cleanup: Promise<void> = Promise.resolve();
   private cleanupFailed = false;
+  private diagnostic: { abort: AbortController; active: boolean; issue: AdapterIssue | null } | null = null;
   private disposed = false;
   private readonly now: () => number;
   private readonly monotonicNow: () => number;
@@ -133,6 +136,7 @@ export class AdapterController implements AdapterControllerView {
   }
   private release(phase: AdapterPhase, issue: AdapterIssue | null): Promise<void> {
     this.generation++;
+    if (this.diagnostic) { this.diagnostic.issue = issue ?? 'connection_lost'; this.diagnostic.active = false; this.diagnostic.abort.abort(); this.diagnostic = null; }
     this.operation?.abort.abort(); this.operation = null;
     if (this.scanTimer) clearTimeout(this.scanTimer);
     this.scanTimer = null;
@@ -251,6 +255,54 @@ export class AdapterController implements AdapterControllerView {
     await this.connect(selected.id);
   }
   async disconnect(): Promise<void> { await this.release('disconnected', null); }
+
+  async runDiagnostic<T>(work: (session: DiagnosticCommandSession) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    this.assertAccess();
+    if (this.state.phase !== 'ready' || !this.channel || !this.state.identity || this.diagnostic || signal?.aborted) throw new AdapterError('command_failed');
+    const generation = this.generation; const channel = this.channel;
+    const lease: NonNullable<AdapterController['diagnostic']> = { abort: new AbortController(), active: true, issue: null }; this.diagnostic = lease;
+    let inCommand = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const assert = () => {
+      this.assertAccess();
+      if (!lease.active || lease.abort.signal.aborted || this.diagnostic !== lease || generation !== this.generation || this.channel !== channel || this.state.phase !== 'ready') throw new AdapterError('connection_lost');
+    };
+    const stop = () => {
+      if (this.diagnostic === lease && generation === this.generation) void this.release('disconnected', 'cancelled');
+      else lease.abort.abort();
+    };
+    const session: DiagnosticCommandSession = Object.freeze({
+      identity: Object.freeze({ ...this.state.identity }), signal: lease.abort.signal,
+      command: async (command: Parameters<DiagnosticCommandSession['command']>[0]) => {
+        assert();
+        if (!isObdCommand(command) || inCommand) throw new AdapterError('command_failed');
+        inCommand = true;
+        try { const reply = await channel.command(command, { signal: lease.abort.signal, timeoutMs: 8_000 }); assert(); return reply; }
+        finally { inCommand = false; }
+      },
+    });
+    let rejectAbort: (() => void) | null = null;
+    const interrupted = new Promise<never>((_, reject) => {
+      rejectAbort = () => reject(new AdapterError(lease.issue ?? 'cancelled'));
+      lease.abort.signal.addEventListener('abort', rejectAbort, { once: true });
+      timer = setTimeout(() => { reject(new AdapterError('command_timeout')); if (this.diagnostic === lease && generation === this.generation) void this.release('error', 'command_timeout'); }, 180_000);
+    });
+    signal?.addEventListener('abort', stop, { once: true });
+    if (signal?.aborted) stop();
+    try {
+      const result = await Promise.race([Promise.resolve().then(() => { assert(); return work(session); }), interrupted]);
+      if (inCommand) throw new AdapterError('command_failed');
+      assert(); return result;
+    } catch (error) {
+      if (generation === this.generation) await this.release('error', adapterIssue(error, 'invalid_response'));
+      throw error;
+    } finally {
+      lease.active = false;
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      if (rejectAbort) lease.abort.signal.removeEventListener('abort', rejectAbort);
+      if (this.diagnostic === lease) this.diagnostic = null;
+    }
+  }
   async dispose(): Promise<void> {
     if (this.disposed) return;
     if (this.expiryTimer) clearTimeout(this.expiryTimer);

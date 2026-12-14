@@ -1,6 +1,14 @@
 # DAKZO Auto API
 
-The API supports persistent garage accounts, separate web and native mobile sessions, role-based access, team invitations and workshop operations: customers, vehicles, appointments, jobs, estimates, invoices, payments and parts stock. It retains the explicitly separate diagnostic simulator. Automatic offline synchronization and real vehicle commands remain later phases.
+The API supports persistent garage accounts, separate web and native mobile sessions, role-based access, team invitations and workshop operations: customers, vehicles, appointments, jobs, estimates, invoices, payments and parts stock. It stores immutable standard-emissions diagnostic captures from the native engine and retains the explicitly separate diagnostic simulator. The server never sends vehicle commands. Automatic offline synchronization remains Phase 9.
+
+## Diagnostic evidence
+
+`GET /api/v1/garages/:garageId/diagnostics` lists at most 50 captures, with optional UUID `vehicleId` and `cursor` filters. `GET /api/v1/garages/:garageId/diagnostics/:captureId` reads one capture. Both require current `diagnostics:read` access.
+
+`POST /api/v1/garages/:garageId/diagnostics` accepts `{ operationId, capture }` with current `diagnostics:run` permission and session-bound CSRF protection. It checks same-garage vehicle/job links, validates a bounded terminal transcript and commits the append-only capture and idempotency receipt together. A repeated operation returns the original result; changed content is rejected. Actor attribution comes from the authenticated session. The historical vehicle snapshot is retained and never overwrites the workshop vehicle.
+
+Only diagnostic uploads allow a 300 KiB request body; the capture itself is limited to 256 KiB. Normal API construction rejects fixture provenance. The isolated loopback native test harness explicitly enables `allowDiagnosticFixtures`; this is not a production environment setting. No upload can supply physical qualification flags, decoded values or an executable command queue.
 
 ## Local startup
 

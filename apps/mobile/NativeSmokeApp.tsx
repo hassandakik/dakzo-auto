@@ -8,10 +8,14 @@ import { MobileApi, normalizeServerOrigin, type MobileFetch } from './src/mobile
 import { MobileApiError, failureCode } from './src/errors.ts';
 import { createNativeController, NativeStoreFactory, NativeVault, nativeFetch, verifyNativeVaultAndCipher } from './src/native-runtime.ts';
 import { verifyNativeBleModule } from './src/adapter/native-ble.ts';
+import { DiagnosticsController } from './src/diagnostics/controller.ts';
+import { createNativeDiagnosticFixture } from './src/native-smoke/diagnostics-fixture.ts';
+import { summarizeObdCapture } from '@dakzo/core';
 
 type Checkpoint = { stage: 'restart-ready'; platform: string; origin: string; garageId: string; userId: string; customerDraftId: string; vehicleDraftId: string; jobDraftId: string; operationId: string; preparedBody: string; checks: string[] };
 type CompleteCheckpoint = { stage: 'complete'; platform: string; origin: string; checks: string[] };
-type Result = { platform: string; stage: 'restart-ready' | 'complete'; status: 'waiting' | 'pass' | 'fail'; checks: string[]; errorCode?: string };
+type DiagnosticCheckpoint = { stage: 'diagnostic-restart-ready'; platform: string; origin: string; garageId: string; userId: string; captureId: string; operationId: string; captureJson: string; checks: string[] };
+type Result = { platform: string; stage: 'restart-ready' | 'diagnostic-restart-ready' | 'complete'; status: 'waiting' | 'pass' | 'fail'; checks: string[]; errorCode?: string };
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const checkpointKey = 'dakzo.mobile.smoke.process-checkpoint';
 function expect(condition: unknown, code: string): asserts condition { if (!condition) throw new MobileApiError('native_' + code); }
@@ -24,7 +28,7 @@ export default function NativeSmokeApp() {
 }
 
 function NativeAcceptance() {
-  const [transport] = useState(() => ({ offline: false, dropCustomerResponse: false, mutations: 0 }));
+  const [transport] = useState(() => ({ offline: false, dropCustomerResponse: false, dropDiagnosticResponse: false, mutations: 0, diagnosticBodies: [] as string[] }));
   const [origin] = useState(() => {
     const value = normalizeServerOrigin(process.env.EXPO_PUBLIC_API_URL ?? '', true);
     // The fixture cannot be redirected to a real garage service.
@@ -34,15 +38,22 @@ function NativeAcceptance() {
     if (transport.offline) throw new Error('Fictional native offline exercise');
     const mutation = request.method !== 'GET' && /\/workshop\//.test(url);
     if (mutation) transport.mutations++;
+    if (request.method === 'POST' && /\/diagnostics$/.test(url)) transport.diagnosticBodies.push(request.body ?? '');
     const response = await nativeFetch(url, request);
     if (transport.dropCustomerResponse && request.method === 'POST' && /\/workshop\/customers$/.test(url) && response.ok) {
       // Wait for the real committed reply, then lose only its delivery to the controller.
       await response.json(); transport.dropCustomerResponse = false;
       throw new Error('Fictional native response lost after commit');
     }
+    if (transport.dropDiagnosticResponse && request.method === 'POST' && /\/diagnostics$/.test(url) && response.ok) {
+      await response.json(); transport.dropDiagnosticResponse = false;
+      throw new Error('Fictional diagnostic response lost after commit');
+    }
     return response;
   });
   const [controller] = useState(() => createNativeController({ defaultOrigin: origin, allowDevelopmentHttp: true, apiFactory: address => new MobileApi(address, fetcher, undefined, true) }));
+  const [fixture] = useState(() => createNativeDiagnosticFixture(controller));
+  const [diagnostics] = useState(() => new DiagnosticsController({ mobile: controller, adapter: fixture.adapter, randomUUID: () => Crypto.randomUUID(), source: 'fixture' }));
   const [display, setDisplay] = useState<Pick<Result, 'stage' | 'checks'> & { status: string; errorCode?: string }>({ stage: 'complete', status: 'running', checks: [] });
   const running = useRef(false);
 
@@ -59,12 +70,13 @@ function NativeAcceptance() {
         expect(response.ok, 'result_receiver');
       } finally { clearTimeout(timer); }
     };
-    const checkpoint = async (): Promise<Checkpoint | CompleteCheckpoint | null> => {
+    const checkpoint = async (): Promise<Checkpoint | DiagnosticCheckpoint | CompleteCheckpoint | null> => {
       const raw = await SecureStore.getItemAsync(checkpointKey, options);
       if (!raw) return null;
-      const value = JSON.parse(raw) as Checkpoint | CompleteCheckpoint;
-      expect(value && value.platform === platform && value.origin === origin && Array.isArray(value.checks) && value.checks.every(check => typeof check === 'string') && ['restart-ready', 'complete'].includes(value.stage), 'checkpoint_invalid');
+      const value = JSON.parse(raw) as Checkpoint | DiagnosticCheckpoint | CompleteCheckpoint;
+      expect(value && value.platform === platform && value.origin === origin && Array.isArray(value.checks) && value.checks.every(check => typeof check === 'string') && ['restart-ready', 'diagnostic-restart-ready', 'complete'].includes(value.stage), 'checkpoint_invalid');
       if (value.stage === 'restart-ready') expect([value.garageId, value.userId, value.customerDraftId, value.vehicleDraftId, value.jobDraftId, value.operationId].every(identifier) && typeof value.preparedBody === 'string', 'checkpoint_invalid');
+      if (value.stage === 'diagnostic-restart-ready') expect([value.garageId, value.userId, value.captureId, value.operationId].every(identifier) && typeof value.captureJson === 'string', 'checkpoint_invalid');
       return value;
     };
     const exercise = async () => {
@@ -121,6 +133,7 @@ function NativeAcceptance() {
       }
 
       checks.push(...saved.checks);
+      if (saved.stage === 'restart-ready') {
       transport.offline = true;
       await controller.start();
       const restored = controller.getState();
@@ -146,6 +159,37 @@ function NativeAcceptance() {
       expect(controller.getState().snapshot?.jobs[0]?.id === third.id, 'saved_record_read');
       checks.push('Confirmed garage records remain readable in native offline mode');
 
+      await fixture.connect(); await diagnostics.reload();
+      diagnostics.selectVehicle(snapshot.vehicles[0]!.id); diagnostics.selectJob(snapshot.jobs[0]!.id);
+      await diagnostics.capture();
+      const diagnostic = diagnostics.getState().records[0];
+      expect(diagnostic?.capture.outcome === 'complete' && diagnostic.capture.source === 'fixture' && diagnostic.capture.queries.length === 13 && fixture.stats.vehicleCommands === 13, 'fixture_diagnostic_engine');
+      const summary = summarizeObdCapture(diagnostic.capture);
+      expect(summary.ecus[0]?.faults[0]?.code === 'P0171' && summary.ecus[0]?.freezeFrame.status === 'available' && summary.coverage.qualifiedVehicleConfigurations === 0, 'fixture_diagnostic_decode');
+      checks.push('Fixture OBD responses run through the guarded native command channel and decoder');
+      expect(diagnostic.uploadState === 'local' && transport.diagnosticBodies.length === 0, 'diagnostic_explicit_upload');
+      checks.push('Completed fixture capture is saved encrypted before data upload');
+      await fixture.adapter.disconnect();
+      await SecureStore.setItemAsync(checkpointKey, JSON.stringify({ stage: 'diagnostic-restart-ready', platform, origin, garageId: saved.garageId, userId: saved.userId, captureId: diagnostic.capture.id, operationId: diagnostic.operationId, captureJson: JSON.stringify(diagnostic.capture), checks } satisfies DiagnosticCheckpoint), options);
+      await report({ platform, stage: 'diagnostic-restart-ready', status: 'waiting', checks });
+      return;
+      }
+
+      transport.offline = true; await controller.start(); await diagnostics.reload();
+      const restoredDiagnostic = diagnostics.getState().records.find(record => record.capture.id === saved.captureId);
+      expect(controller.getState().phase === 'offline' && restoredDiagnostic?.operationId === saved.operationId && JSON.stringify(restoredDiagnostic.capture) === saved.captureJson && fixture.stats.vehicleCommands === 0, 'diagnostic_process_restore');
+      checks.push('OS restart restores fixture diagnostic evidence without replaying vehicle commands');
+      transport.offline = false; await controller.refresh(); await diagnostics.reload();
+      expect(transport.diagnosticBodies.length === 0, 'diagnostic_no_auto_upload');
+      transport.dropDiagnosticResponse = true; await diagnostics.upload(saved.captureId);
+      const uncertainDiagnostic = diagnostics.getState().records.find(record => record.capture.id === saved.captureId);
+      expect(uncertainDiagnostic?.uploadState === 'uncertain' && uncertainDiagnostic.operationId === saved.operationId && Number(transport.diagnosticBodies.length) === 1, 'diagnostic_uncertain_upload');
+      checks.push('Diagnostic upload reply loss retains the stable operation and immutable capture');
+      await diagnostics.upload(saved.captureId);
+      const sentDiagnostic = diagnostics.getState().records.find(record => record.capture.id === saved.captureId);
+      expect(sentDiagnostic?.uploadState === 'sent' && sentDiagnostic.serverSession?.id === saved.captureId && Number(transport.diagnosticBodies.length) === 2 && transport.diagnosticBodies[0] === transport.diagnosticBodies[1] && fixture.stats.vehicleCommands === 0, 'diagnostic_explicit_retry');
+      checks.push('Explicit diagnostic retry stores one shared fixture result without vehicle commands');
+
       const wrongIdentity = { origin, userId: Crypto.randomUUID() }; const stores = new NativeStoreFactory();
       const isolated = await stores.open(wrongIdentity);
       try { expect(await isolated.readAccount() === null, 'account_isolation'); }
@@ -170,8 +214,8 @@ function NativeAcceptance() {
       setDisplay(result);
       try { await report(result); } catch { /* Visible status remains a failure if the result receiver is unreachable. */ }
     });
-  }, [controller, origin, transport]);
+  }, [controller, diagnostics, fixture, origin, transport]);
 
-  return <View style={styles.full}><NativeApp controller={controller} autoStart={false} manageLifecycle={false} /><View pointerEvents="none" style={styles.status}><Text testID="native-smoke-status" accessibilityLabel={JSON.stringify(display)} numberOfLines={1} style={styles.text}>{JSON.stringify(display)}</Text></View></View>;
+  return <View style={styles.full}><NativeApp controller={controller} adapterController={fixture.adapter} diagnosticsController={diagnostics} autoStart={false} manageLifecycle={false} /><View pointerEvents="none" style={styles.status}><Text testID="native-smoke-status" accessibilityLabel={JSON.stringify(display)} numberOfLines={1} style={styles.text}>{JSON.stringify(display)}</Text></View></View>;
 }
 const styles = StyleSheet.create({ full: { flex: 1 }, status: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 7, backgroundColor: '#142C3B' }, text: { fontSize: 10, color: '#FFF' } });

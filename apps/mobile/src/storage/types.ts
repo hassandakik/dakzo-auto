@@ -1,4 +1,4 @@
-import type { Locale, WorkshopMutationResult, WorkshopRole, WorkshopSnapshot } from '@dakzo/core';
+import type { DiagnosticSession, DiagnosticUpload, LocalDiagnostic, Locale, ObdCapture, WorkshopMutationResult, WorkshopRole, WorkshopSnapshot } from '@dakzo/core';
 
 export type StorageIdentity = Readonly<{ origin: string; userId: string }>;
 export type LocalGarage = { id: string; name: string; currency: 'USD'; role: WorkshopRole; permissions: string[] };
@@ -71,6 +71,18 @@ export interface LocalRecordStore {
   readAccount(): Promise<CachedAccount | null>;
   saveSnapshot(garageId: string, snapshot: WorkshopSnapshot): Promise<void>;
   readSnapshot(garageId: string): Promise<WorkshopSnapshot | null>;
+  beginDiagnostic(garageId: string, capture: ObdCapture): Promise<LocalDiagnostic>;
+  checkpointDiagnostic(garageId: string, capture: ObdCapture): Promise<LocalDiagnostic>;
+  /** Finalizes this actor's abandoned evidence after an in-process access change. */
+  interruptDiagnostic(garageId: string, id: string): Promise<void>;
+  listDiagnostics(garageId: string, vehicleId?: string): Promise<LocalDiagnostic[]>;
+  readDiagnostic(garageId: string, id: string): Promise<LocalDiagnostic | null>;
+  /** Prepares an explicit data upload. Never reconnects or replays vehicle requests. */
+  prepareDiagnosticUpload(garageId: string, id: string): Promise<DiagnosticUpload>;
+  markDiagnosticUncertain(garageId: string, id: string, code?: string): Promise<void>;
+  markDiagnosticRejected(garageId: string, id: string, code: string): Promise<void>;
+  markDiagnosticSent(garageId: string, id: string, session: DiagnosticSession): Promise<void>;
+  cacheDiagnostics(garageId: string, sessions: DiagnosticSession[]): Promise<void>;
   saveDraft(input: DraftInput): Promise<LocalDraft>;
   listDrafts(garageId: string): Promise<LocalDraft[]>;
   readDraft(id: string): Promise<LocalDraft | null>;

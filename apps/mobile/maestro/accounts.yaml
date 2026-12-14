@@ -74,9 +74,78 @@ appId: com.dakzo.auto.smoke
     direction: DOWN
 - assertVisible:
     id: adapter-screen
+- scrollUntilVisible:
+    element:
+      id: adapter-scan
+    direction: DOWN
+- assertVisible:
+    id: adapter-scan
 - takeScreenshot: adapter-connection-idle
 # Do not request a real radio scan in simulator acceptance. The native bridge
 # probe runs in the fixture; physical pairing remains a separate evidence gate.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+    direction: UP
+- tapOn:
+    id: nav-diagnostics
+- scrollUntilVisible:
+    element:
+      id: diagnostics-capture
+    direction: DOWN
+- assertVisible:
+    id: diagnostics-capture
+- takeScreenshot: diagnostics-capture-controls
+- scrollUntilVisible:
+    element:
+      id: diagnostics-refresh
+    direction: DOWN
+- tapOn:
+    id: diagnostics-refresh
+- scrollUntilVisible:
+    element:
+      id: diagnostics-view-0
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: diagnostics-result-summary
+    direction: UP
+- assertVisible:
+    id: diagnostics-fixture
+- takeScreenshot: diagnostics-fixture-summary
+- scrollUntilVisible:
+    element: "P0171"
+    direction: DOWN
+- assertVisible: "P0171"
+- takeScreenshot: diagnostics-ecu-faults
+- scrollUntilVisible:
+    element:
+      id: language-fr
+    direction: UP
+- tapOn:
+    id: language-fr
+- scrollUntilVisible:
+    element:
+      id: diagnostics-fixture
+    direction: DOWN
+- takeScreenshot: diagnostics-french-result
+- scrollUntilVisible:
+    element:
+      id: language-ar
+    direction: UP
+- tapOn:
+    id: language-ar
+- scrollUntilVisible:
+    element:
+      id: diagnostics-fixture
+    direction: DOWN
+- takeScreenshot: diagnostics-arabic-result
+- scrollUntilVisible:
+    element:
+      id: language-en
+    direction: UP
+- tapOn:
+    id: language-en
 - scrollUntilVisible:
     element:
       id: nav-customers
