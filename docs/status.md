@@ -18,7 +18,7 @@
 - Garage audit events, ordered migrations and restricted database credentials
 - Repeatable local database preparation
 
-## Phase 3 implemented
+## Phase 3 completed
 
 The signed-in workshop now uses persistent garage records. It starts empty; the fictional demonstration is an explicit separate mode and is never imported automatically.
 
@@ -43,9 +43,9 @@ The database has forced garage isolation on 17 tenant tables. Migration 002 upgr
 
 ## Verification
 
-Real-browser acceptance passed 18 checkpoints against PostgreSQL, covering the full customer-to-payment workflow, a complete invoice/payment/stock correction, lost-response payment retry, conflicting edits, record history, technician and viewer boundaries, multiple garages, persistence after reload, invoice printing, English/French/Arabic and API outages. The Arabic layout fit a 390-pixel viewport. Three additional recovery checks verified malformed successful responses, session expiry after a lost response, and recovery by the original owner after another user signs in. No unexpected browser or API errors were observed.
+Real-browser acceptance passed 18 checkpoints against PostgreSQL, covering the full customer-to-payment workflow, a complete invoice/payment/stock correction, lost-response payment retry, conflicting edits, record history, technician and viewer boundaries, multiple garages, persistence after reload, invoice printing, English/French/Arabic and API outages. The Arabic layout fit a 390-pixel viewport. Three of these recovery checks verified malformed successful responses, session expiry after a lost response, and recovery by the original owner after another user signs in. No unexpected browser or API errors were observed.
 
-The final local gates passed: `npm run check` completed all workspace TypeScript checks, 77 setup/domain/API/client tests, the generated-progress check and the production web build. `npm run test:db` passed 59 real PostgreSQL tests (35 HTTP/API and 24 database tests), including migration upgrades and concurrent setup. No tests were skipped. Implementation CI must pass before the Phase 3 tracker is marked complete.
+The final local gates passed: `npm run check` completed all workspace TypeScript checks, 77 setup/domain/API/client tests, the generated-progress check and the production web build. `npm run test:db` passed 59 real PostgreSQL tests (35 HTTP/API and 24 database tests), including migration upgrades and concurrent setup. No tests were skipped. [GitHub CI passed for Phase 3](https://github.com/hassandakik/dakzo-auto/actions/runs/49276425312) on implementation commit `3ebc9b1509ad1d5ea459b1ca5ccaad43aa73ee20`, including the same TypeScript, progress, unit, PostgreSQL and web-build gates. The roadmap now records 3 of 12 phases complete, with 9 remaining.
 
 ## Current limits and remaining work
 

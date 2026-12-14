@@ -18,9 +18,9 @@
     {
       "id": 3,
       "title": "Persistent garage operations",
-      "status": "in_progress",
+      "status": "complete",
       "deliverable": "Connect customers, vehicles, appointments, jobs, estimates, invoices, payments and stock to the authenticated database.",
-      "completion": "Complete after persistent workshop workflows, financial and stock corrections, role boundaries, record history, real PostgreSQL and browser tests, and GitHub CI pass."
+      "completion": "Completed after 77 logic/client/setup tests, 59 real PostgreSQL tests, 18 browser acceptance checks and successful GitHub CI on implementation commit 3ebc9b1 (run 49276425312)."
     },
     {
       "id": 4,
