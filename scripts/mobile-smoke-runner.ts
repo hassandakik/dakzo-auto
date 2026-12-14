@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startNativeSmokeServer } from './mobile-smoke-server.ts';
@@ -74,6 +75,9 @@ try {
     await command('adb', ['install', '-r', resolve(mobile, 'android/app/build/outputs/apk/release/app-release.apk')]);
     await command('adb', ['shell', 'am', 'start', '-W', '-n', `${bundleId}/.MainActivity`]);
   } else {
+    // Expo 58's device discovery writes a sentinel here before ensuring its
+    // parent exists on a fresh runner with telemetry disabled.
+    await mkdir(resolve(homedir(), '.expo'), { recursive: true });
     const list = JSON.parse((await command('xcrun', ['simctl', 'list', 'devices', 'available', '--json'], { capture: true })).toString()) as {
       devices: Record<string, { name: string; udid: string; state: string; isAvailable: boolean }[]>;
     };
