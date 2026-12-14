@@ -106,44 +106,47 @@ appId: com.dakzo.auto.smoke
     element:
       id: diagnostics-view-0
     direction: DOWN
+- tapOn:
+    id: diagnostics-view-0
 - scrollUntilVisible:
     element:
-      id: diagnostics-result-summary
+      id: diagnostics-fixture
     direction: UP
 - assertVisible:
     id: diagnostics-fixture
+- assertVisible: "TEST FIXTURE · simulated evidence"
 - takeScreenshot: diagnostics-fixture-summary
 - scrollUntilVisible:
     element: "P0171"
     direction: DOWN
 - assertVisible: "P0171"
 - takeScreenshot: diagnostics-ecu-faults
-- scrollUntilVisible:
-    element:
-      id: language-fr
-    direction: UP
 - tapOn:
     id: language-fr
+# The fixed language header does not move the content. Reset to a content
+# anchor before finding the translated result, whose height can change.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+    direction: UP
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
     direction: DOWN
+- assertVisible: "DONNÉES DE TEST · observations simulées"
 - takeScreenshot: diagnostics-french-result
-- scrollUntilVisible:
-    element:
-      id: language-ar
-    direction: UP
 - tapOn:
     id: language-ar
 - scrollUntilVisible:
     element:
-      id: diagnostics-fixture
-    direction: DOWN
-- takeScreenshot: diagnostics-arabic-result
+      id: nav-diagnostics
+    direction: UP
 - scrollUntilVisible:
     element:
-      id: language-en
-    direction: UP
+      id: diagnostics-fixture
+    direction: DOWN
+- assertVisible: "بيانات اختبار · قراءات محاكاة"
+- takeScreenshot: diagnostics-arabic-result
 - tapOn:
     id: language-en
 - scrollUntilVisible:

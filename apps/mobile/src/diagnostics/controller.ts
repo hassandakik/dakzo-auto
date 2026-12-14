@@ -17,6 +17,7 @@ export class DiagnosticsController implements DiagnosticsControllerView {
   private listeners = new Set<() => void>();
   private scope: string | null = null;
   private loadGeneration = 0;
+  private historyOwnsLoading = false;
   private disposed = false;
   private task: CaptureTask | null = null;
   private execution: Promise<void> | null = null;
@@ -44,7 +45,7 @@ export class DiagnosticsController implements DiagnosticsControllerView {
     const mobile = this.options.mobile.getState(); const scope = this.scopeFor(mobile);
     const changed = scope !== this.scope;
     if (changed) {
-      this.scope = scope; this.loadGeneration++;
+      this.scope = scope; this.loadGeneration++; this.historyOwnsLoading = false;
       if (this.task) { this.task.issue = 'access_changed'; this.task.abort.abort(); }
       this.publish(initialState());
     }
@@ -75,13 +76,23 @@ export class DiagnosticsController implements DiagnosticsControllerView {
   selectRecord(id: string) { if (this.state.records.some(record => record.capture.id === id)) this.publish({ selectedRecordId: id }); }
   async reload(): Promise<void> {
     const scope = this.scope; if (!scope || !this.current(scope)) return;
-    const generation = ++this.loadGeneration; const showLoading = this.editable();
+    const generation = ++this.loadGeneration;
+    // A newer history read inherits the previous read's loading state. Other
+    // operations keep ownership of their capture, upload or shared-refresh phase.
+    const showLoading = !this.task && this.state.phase !== 'uploading' && (this.state.phase !== 'loading' || this.historyOwnsLoading);
+    this.historyOwnsLoading = showLoading;
     if (showLoading) this.publish({ phase: 'loading' });
     try {
       const records = await this.options.mobile.listDiagnostics();
       if (generation !== this.loadGeneration || !this.current(scope)) return;
-      this.publish({ records, selectedRecordId: records.some(record => record.capture.id === this.state.selectedRecordId) ? this.state.selectedRecordId : records[0]?.capture.id ?? null, ...(showLoading ? { phase: 'idle' as const } : {}) });
-    } catch (error) { if (generation === this.loadGeneration && this.current(scope)) this.publish({ ...(showLoading ? { phase: 'error' as const } : {}), issue: failureCode(error) }); }
+      this.historyOwnsLoading = false;
+      this.publish({ records, selectedRecordId: records.some(record => record.capture.id === this.state.selectedRecordId) ? this.state.selectedRecordId : records[0]?.capture.id ?? null, ...(showLoading && this.state.phase === 'loading' ? { phase: 'idle' as const } : {}) });
+    } catch (error) {
+      if (generation === this.loadGeneration && this.current(scope)) {
+        this.historyOwnsLoading = false;
+        this.publish({ ...(showLoading && this.state.phase === 'loading' ? { phase: 'error' as const } : {}), issue: failureCode(error) });
+      }
+    }
   }
   capture(): Promise<void> {
     const scope = this.scope; const vehicle = this.state.vehicles.find(value => value.id === this.state.vehicleId); const identity = this.options.adapter.getState().identity;

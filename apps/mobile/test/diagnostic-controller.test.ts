@@ -49,6 +49,8 @@ class FixtureBridge implements DiagnosticMobileBridge {
   interruptions: { origin: string; userId: string; garageId: string; id: string }[] = [];
   beforeCheckpoint: ((capture: ObdCapture) => Promise<void>) | null = null;
   listOverride: ((garage: string) => Promise<LocalDiagnostic[]>) | null = null;
+  uploadOverride: ((id: string) => Promise<void>) | null = null;
+  beforeRefresh: (() => Promise<void>) | null = null;
   getState = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   publish(update: Partial<MobileState>) { this.state = { ...this.state, ...update }; for (const listener of this.listeners) listener(); }
@@ -78,8 +80,8 @@ class FixtureBridge implements DiagnosticMobileBridge {
     const record = this.records.get(id);
     if (record?.garageId === garage && record.capture.outcome === 'running') record.capture = validateObdCapture({ ...record.capture, endedAt: record.capture.queries.at(-1)?.capturedAt ?? at, outcome: 'interrupted', issue: 'access_changed' });
   }
-  async refreshDiagnostics() { this.refreshes++; }
-  async uploadDiagnostic(id: string) { this.uploads.push(id); const record = this.records.get(id)!; record.uploadState = 'sent'; }
+  async refreshDiagnostics() { this.refreshes++; await this.beforeRefresh?.(); }
+  async uploadDiagnostic(id: string) { this.uploads.push(id); if (this.uploadOverride) return this.uploadOverride(id); const record = this.records.get(id)!; record.uploadState = 'sent'; }
 }
 
 /** No native transport is loaded. Every reply below is constructed CAN fixture evidence. */
@@ -249,4 +251,95 @@ test('reload, explicit sharing and offline reopen never execute vehicle commands
   const reopened = await fixture(bridge, adapter);
   assert.equal(reopened.controller.getState().records.length, 1); assert.equal(reopened.controller.getState().offline, true);
   assert.equal(adapter.leases, 0); assert.deepEqual(adapter.commands, []);
+});
+
+test('overlapping startup and explicit reloads settle the newest history and permit uncertain upload recovery', async () => {
+  for (const order of ['startup-first', 'explicit-first'] as const) {
+    const bridge = new FixtureBridge(); const saved = bridge.seed(); const adapter = new FixtureAdapter();
+    const startup = gate<LocalDiagnostic[]>(); const explicit = gate<LocalDiagnostic[]>(); let reads = 0;
+    bridge.listOverride = () => ++reads === 1 ? startup.promise : explicit.promise;
+    const controller = new DiagnosticsController({ mobile: bridge, adapter, randomUUID, now, source: 'fixture' });
+    active.push({ controller, cleanup: [() => startup.resolve([]), () => explicit.resolve([saved])] });
+    const latest = controller.reload();
+    assert.equal(reads, 2); assert.equal(controller.getState().phase, 'loading');
+    if (order === 'startup-first') {
+      startup.resolve([]); await new Promise<void>(resolve => setImmediate(resolve));
+      assert.equal(controller.getState().phase, 'loading', 'older completion cannot release the latest load');
+    }
+    explicit.resolve([structuredClone(saved)]); await latest;
+    assert.equal(controller.getState().phase, 'idle', order + ': the newest load must release loading');
+    assert.equal(controller.getState().selectedRecordId, saved.capture.id);
+    if (order === 'explicit-first') { startup.resolve([]); await new Promise<void>(resolve => setImmediate(resolve)); }
+    assert.equal(controller.getState().records.length, 1, 'stale history must not replace the restored capture');
+    bridge.listOverride = null;
+    bridge.uploadOverride = async id => {
+      const record = bridge.records.get(id)!; record.uploadState = 'uncertain'; record.errorCode = 'network_error';
+      throw new MobileApiError('network_error');
+    };
+    await controller.upload(saved.capture.id);
+    assert.deepEqual(bridge.uploads, [saved.capture.id], 'restored capture must reach the explicit data upload');
+    assert.equal(controller.getState().records[0]!.uploadState, 'uncertain');
+    bridge.uploadOverride = null; await controller.upload(saved.capture.id);
+    assert.deepEqual(bridge.uploads, [saved.capture.id, saved.capture.id]);
+    assert.equal(controller.getState().records[0]!.uploadState, 'sent');
+    assert.equal(adapter.leases, 0); assert.deepEqual(adapter.commands, []);
+  }
+});
+
+test('failure of the newest overlapping history load releases loading and ignores an older success', async () => {
+  const bridge = new FixtureBridge(); const saved = bridge.seed(); const startup = gate<LocalDiagnostic[]>(); const failLatest = gate<void>(); let reads = 0;
+  bridge.listOverride = () => ++reads === 1 ? startup.promise : failLatest.promise.then(() => { throw new MobileApiError('storage_failed'); });
+  const controller = new DiagnosticsController({ mobile: bridge, adapter: new FixtureAdapter(), randomUUID, now, source: 'fixture' });
+  active.push({ controller, cleanup: [() => startup.resolve([saved]), () => failLatest.resolve()] });
+  const latest = controller.reload(); failLatest.resolve(); await latest;
+  assert.equal(controller.getState().phase, 'error'); assert.equal(controller.getState().issue, 'storage_failed');
+  startup.resolve([saved]); await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(controller.getState().phase, 'error'); assert.equal(controller.getState().records.length, 0);
+  bridge.listOverride = null; await controller.reload();
+  assert.equal(controller.getState().phase, 'idle'); assert.equal(controller.getState().records[0]!.capture.id, saved.capture.id);
+});
+
+test('overlapping history reads cannot release an active capture phase', async () => {
+  const adapter = new FixtureAdapter(); adapter.pauseAt = '03';
+  const { controller, bridge, cleanup } = await fixture(undefined, adapter);
+  controller.selectVehicle(vehicleId); const capture = controller.capture(); await adapter.entered.promise;
+  const first = gate<LocalDiagnostic[]>(); const latest = gate<LocalDiagnostic[]>(); let reads = 0;
+  const records = structuredClone([...bridge.records.values()]);
+  cleanup.push(() => first.resolve(records), () => latest.resolve(records));
+  bridge.listOverride = () => ++reads === 1 ? first.promise : latest.promise;
+  const earlierRead = controller.reload(); const newestRead = controller.reload();
+  latest.resolve(records); await newestRead; first.resolve([]); await earlierRead;
+  assert.equal(controller.getState().phase, 'running'); assert.notEqual(controller.getState().activeCapture, null);
+  await controller.upload(records[0]!.capture.id); assert.deepEqual(bridge.uploads, []);
+  bridge.listOverride = null; await controller.cancel(); await capture;
+  assert.equal(controller.getState().records[0]!.capture.outcome, 'interrupted'); assert.equal(adapter.leases, 1);
+});
+
+test('overlapping history reads cannot release an active upload or admit a second upload', async () => {
+  const bridge = new FixtureBridge(); const saved = bridge.seed(); const { controller, adapter, cleanup } = await fixture(bridge);
+  const finishUpload = gate<void>(); cleanup.push(() => finishUpload.resolve());
+  bridge.uploadOverride = async id => { await finishUpload.promise; bridge.records.get(id)!.uploadState = 'sent'; };
+  const sending = controller.upload(saved.capture.id); assert.equal(controller.getState().phase, 'uploading');
+  const first = gate<LocalDiagnostic[]>(); const latest = gate<LocalDiagnostic[]>(); let reads = 0;
+  cleanup.push(() => first.resolve([saved]), () => latest.resolve([saved]));
+  bridge.listOverride = () => ++reads === 1 ? first.promise : latest.promise;
+  const earlierRead = controller.reload(); const newestRead = controller.reload();
+  latest.resolve([structuredClone(saved)]); await newestRead; first.resolve([]); await earlierRead;
+  assert.equal(controller.getState().phase, 'uploading');
+  await controller.upload(saved.capture.id); assert.deepEqual(bridge.uploads, [saved.capture.id]);
+  bridge.listOverride = null; finishUpload.resolve(); await sending;
+  assert.equal(controller.getState().phase, 'idle'); assert.equal(controller.getState().records[0]!.uploadState, 'sent');
+  assert.equal(adapter.leases, 0); assert.deepEqual(adapter.commands, []);
+});
+
+test('history reads preserve a separately running shared refresh until it finishes', async () => {
+  const bridge = new FixtureBridge(); const saved = bridge.seed(); const { controller, adapter, cleanup } = await fixture(bridge);
+  const shared = gate<void>(); cleanup.push(() => shared.resolve()); bridge.beforeRefresh = () => shared.promise;
+  const refreshing = controller.refreshShared(); assert.equal(controller.getState().phase, 'loading');
+  await Promise.all([controller.reload(), controller.reload()]);
+  assert.equal(controller.getState().phase, 'loading', 'local history cannot release the shared-refresh lock');
+  await controller.upload(saved.capture.id); assert.deepEqual(bridge.uploads, []);
+  shared.resolve(); await refreshing;
+  assert.equal(controller.getState().phase, 'idle'); assert.equal(controller.getState().records[0]!.capture.id, saved.capture.id);
+  assert.equal(adapter.leases, 0);
 });
