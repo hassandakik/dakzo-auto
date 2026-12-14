@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "DAKZO Auto",
+    "slug": "dakzo-auto",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0F766E"
+      }
+    }
+  }
+}
