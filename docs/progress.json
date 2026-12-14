@@ -25,9 +25,9 @@
     {
       "id": 4,
       "title": "Mobile accounts and local records",
-      "status": "in_progress",
+      "status": "complete",
       "deliverable": "Signed-in iPhone and Android workflows with structured local storage and offline operation states.",
-      "completion": "Verify native builds, device storage, session handling and local workflows on both platforms."
+      "completion": "Completed after 125 logic/client/setup tests, 74 real PostgreSQL tests, successful standard CI and native Android/iPhone acceptance on implementation commit 7b5e587 (native run 49301280062). Each platform passed 14 SecureStore/SQLCipher/account/offline/restart checks, independent server verification and its complete native UI flow. Physical-phone pilot work remains Phase 10."
     },
     {
       "id": 5,
