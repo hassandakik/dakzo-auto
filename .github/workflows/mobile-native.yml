@@ -133,12 +133,22 @@ jobs:
           tar -xjf "$pg_archive"
           cd "postgresql-$pg_version"
 
-          ./configure \
+          pg_sdk="$(xcrun --sdk macosx --show-sdk-path)"
+          if ! ./configure \
             --prefix="$pg_prefix" \
             --without-icu \
             --without-readline \
             CC="$(xcrun --sdk macosx --find clang)" \
-            PG_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)"
+            CPPFLAGS="-isysroot $pg_sdk" \
+            LDFLAGS="-isysroot $pg_sdk" \
+            PG_SYSROOT="$pg_sdk"; then
+            if [ -f config.log ]; then
+              mkdir -p "$GITHUB_WORKSPACE/artifacts/native/ios/setup"
+              cp config.log "$GITHUB_WORKSPACE/artifacts/native/ios/setup/postgresql-config.log"
+              sed -n '1,200p' config.log
+            fi
+            exit 1
+          fi
 
           make -j "$(sysctl -n hw.ncpu)"
           make install
