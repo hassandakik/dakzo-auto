@@ -52,3 +52,5 @@ jobs:
         run: npm run test:db
       - name: Build web application
         run: npm run build
+      - name: Export Android and iOS application bundles
+        run: npm run export:platforms --workspace @dakzo/mobile

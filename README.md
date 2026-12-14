@@ -14,9 +14,11 @@ The signed-in web workshop uses PostgreSQL for garage accounts, customers, vehic
 
 Issued invoices preserve their customer, vehicle and line details. Payment and stock corrections retain the original transactions and record linked reversals. Retried changes use operation IDs, and conflicting edits require review before they can overwrite newer values.
 
-An explicit demonstration mode contains separate fictional records and simulated diagnostic readings. Real vehicle communication, native local records and automatic synchronization remain later phases. The saved web workshop needs a working API connection.
+The native iPhone and Android application adds secure sign-in, encrypted local records and customer, vehicle, appointment and job drafts. Drafts are sent manually, retain their original request after an uncertain response and preserve linked local records. Financial documents and inventory are readable according to the user's role; financial commands remain in the web workshop.
 
-The mobile workspace is an Expo starter. It needs real iPhone and Android testing and a native Bluetooth integration before it can communicate with an adapter.
+An explicit demonstration mode contains separate fictional records and simulated diagnostic readings. Real vehicle communication and automatic synchronization remain later phases. The saved web workshop needs a working API connection. Mobile offline access lasts only until the last validated session expiry; reconnecting refreshes permissions and does not submit drafts automatically.
+
+The mobile application requires a custom native build with SQLCipher and SecureStore. Expo Go does not provide this application's encrypted-storage configuration. See [mobile development](apps/mobile/README.md) and [verification status](docs/status.md).
 
 ## Product direction
 
@@ -33,7 +35,7 @@ The vehicle coverage goal is 2013–2027. Actual support will be recorded by veh
 | Workspace | Purpose |
 |---|---|
 | apps/web | Authenticated workshop, garage accounts and separate fictional demonstration |
-| apps/mobile | Expo and React Native starter for iPhone and Android |
+| apps/mobile | Native accounts, encrypted local workshop records and separate demonstration |
 | apps/api | Account, team and workshop transaction API plus diagnostic simulation |
 | packages/core | Shared workshop contracts, money calculations and diagnostic simulator |
 | packages/database | PostgreSQL migrations, tenant isolation and restricted runtime access |
@@ -65,10 +67,10 @@ The API binds to localhost by default. Follow [local account and database setup]
 npm run check
 ```
 
-The check command verifies the phase tracker, TypeScript, domain/account/workshop client tests, saved-data regressions and the web production build. GitHub Actions also runs `npm run test:db` against a temporary PostgreSQL 17 service to test migration upgrades, account persistence, garage isolation, transaction retries, conflicting edits, concurrent payments and stock, corrections and role boundaries. These checks do not build signed native applications or prove real vehicle compatibility.
+The check command verifies the phase tracker, TypeScript, domain/account/workshop/mobile tests, real file-based SQLite regressions and the web production build. GitHub Actions also runs `npm run test:db` against a temporary PostgreSQL 17 service and exports Android/iOS bundles. A separate native workflow builds the test application on Android and iPhone simulators, verifies encrypted persistence through a process restart, and exercises the real native interface. Neither workflow deploys an application or establishes real vehicle compatibility. Current results and remaining gates are recorded in [implementation status](docs/status.md).
 
 ## Planning
 
-See [the delivery roadmap](docs/roadmap.md), [product scope](docs/product-scope.md), [architecture](docs/architecture.md), [garage operations](docs/phase-3-garage-operations.md) and [implementation status](docs/status.md). The full screen design remains a continuing design task.
+See [the delivery roadmap](docs/roadmap.md), [product scope](docs/product-scope.md), [architecture](docs/architecture.md), [garage operations](docs/phase-3-garage-operations.md), [mobile records](docs/phase-4-mobile-records.md) and [implementation status](docs/status.md). The full screen design remains a continuing design task.
 
 No production deployment is configured.

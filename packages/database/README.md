@@ -38,7 +38,7 @@ An idle connection that PostgreSQL closes is removed from the pool without becom
 
 Seventeen tenant tables have both `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`. Their policies require `garage_id` to match the current transaction's scope for reads and writes. Without a scope, tenant reads return no records and writes are rejected. Composite foreign keys prevent cross-garage references. Linked appointments and diagnostic sessions must also reference the same vehicle as their job. A converted invoice retains its estimate's garage and job.
 
-`assertRuntimeRole()` rejects an administrative, replication-enabled or RLS-bypassing login, a role that can create schemas, a role that owns application tables, role memberships, and a connection already switched to a different role. It also checks that every registered tenant table exists and has forced row security enabled. Application startup must call this check before serving authenticated routes.
+`assertRuntimeRole()` rejects an administrative, replication-enabled or RLS-bypassing login, a role that can create schemas, a role that owns application tables, role memberships, and a connection already switched to a different role. It also checks that every registered tenant table exists and has forced row security enabled, and that the session transport column, validated constraint and enabled immutability trigger are installed. Application startup must call this check before serving authenticated routes.
 
 The identity/control tables (`users`, `sessions`, `garages`, `garage_memberships`) are intentionally outside tenant RLS because authentication precedes garage selection. Every API query against them must enforce its own authenticated-user and membership restrictions. They are available only to the server's database login. The browser has no database credentials.
 
@@ -48,7 +48,7 @@ Invitations remain protected by tenant RLS. Invitation links carry the garage ID
 
 | Tables | Purpose |
 |---|---|
-| `users`, `sessions` | Account identity and hashed session-token lookup |
+| `users`, `sessions` | Account identity and hashed session-token lookup with an immutable web/native transport |
 | `garages`, `garage_memberships` | Workshop ownership and owner/manager/technician/viewer membership |
 | `garage_invitations`, `audit_events` | Garage-scoped onboarding and append-only activity history |
 | `customers`, `vehicles`, `jobs`, `appointments` | Versioned workshop records and their relationships |
@@ -64,6 +64,12 @@ Amounts are integer USD cents with JavaScript-safe bounds. PostgreSQL `bigint` r
 Mutable business records have an incrementing revision and update timestamp. The update trigger advances these fields for every update, including a job becoming unassigned when a team membership is removed. This prepares conflict detection; the synchronization protocol is not implemented by this package.
 
 The vehicle year constraint permits a broad data-storage range. It does not claim diagnostic or coding support outside or within the product's 2013–2027 coverage target. Likewise, a diagnostic `source` field preserves evidence origin; it does not establish adapter or vehicle compatibility.
+
+## Session transport upgrade
+
+Migration `003` adds a required `sessions.transport` field constrained to `web` or `native`. Existing sessions default to `web`; their identifiers, token hashes and expiry timestamps remain intact. A database trigger rejects changing an existing session's transport. The API includes the expected transport in each session lookup, rotation and revocation, so a bearer token cannot be reused as a browser cookie or a web cookie as a native credential. Creating a new login creates a separate session.
+
+The runtime can insert and delete session records, but cannot disable the protection trigger. Startup rejects a schema that has not applied migration `003` or has the trigger disabled. The API retains its existing eight-hour expiry and per-account session bound; this migration adds no long-lived refresh credentials.
 
 ## Financial and stock boundaries
 
@@ -93,7 +99,7 @@ The runner rejects changed, renamed, missing or out-of-order applied migrations.
 npm run test:db --workspace @dakzo/database
 ```
 
-This command requires an explicit `TEST_DATABASE_URL` for a disposable PostgreSQL database and an administrator test account with role- and database-creation permission. It fails if the URL is absent; database coverage is never silently skipped. The suite creates unique restricted logins, opens real connections under those logins, seeds only fictional records, and removes its own records and roles. One upgrade test creates and removes a separate disposable database to verify that migration `002` preserves version-`001` records and continues their numbering. The suite leaves the main migration schema in the supplied disposable database so other serialized integration suites can reuse it.
+This command requires an explicit `TEST_DATABASE_URL` for a disposable PostgreSQL database and an administrator test account with role- and database-creation permission. It fails if the URL is absent; database coverage is never silently skipped. The suite creates unique restricted logins, opens real connections under those logins, seeds only fictional records, and removes its own records and roles. Upgrade tests create and remove separate disposable databases to verify that migration `002` preserves version-`001` records and continues their numbering, and that migration `003` preserves existing web sessions while enforcing transport isolation and startup readiness. The suite leaves the main migration schema in the supplied disposable database so other serialized integration suites can reuse it.
 
 Tests cover migration repetition and checksum protection, existing-record upgrades, concurrent migration/grant setup, failed-migration rollback, role privilege checks, RLS isolation, missing scope, foreign-key boundaries, scope reset on a pooled connection, idle-connection loss and reconnect, transactional rollback, audit immutability, money constraints and revision updates. Workflow cases verify immutable posted documents, exact reversals, retained originals, estimate conversion, receipt isolation, counter allocation, closed-job corrections, and concurrent payment and stock bounds.
 

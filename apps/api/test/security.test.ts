@@ -6,7 +6,7 @@ import { hashPassword, validatePassword, verifyPassword } from '../src/passwords
 import { hasPermission, isGarageRole, permissionsFor } from '../src/permissions.ts';
 import type { GarageRole } from '../src/permissions.ts';
 import { AuthRateLimiter } from '../src/rate-limit.ts';
-import { csrfForSession, expiredSessionCookie, hasSessionCookie, newToken, normalizeAllowedOrigins, readSessionCookie, sessionCookie, tokenHash, validateCsrf, validateOrigin } from '../src/security.ts';
+import { csrfForSession, expiredSessionCookie, hasSessionCookie, newToken, normalizeAllowedOrigins, readSessionCookie, readSessionCredential, sessionCookie, tokenHash, validateCsrf, validateOrigin } from '../src/security.ts';
 import { emailField, invitationField, localeField, textField, uuidField } from '../src/validation.ts';
 
 const requestWith = (headers: Record<string, string | string[] | undefined>) => ({ headers }) as IncomingMessage;
@@ -63,6 +63,28 @@ test('session cookies are opaque and reject malformed or duplicate token values'
   assert.equal(readSessionCookie(requestWith({ cookie: 'dakzo_session=short' })), null);
   assert.equal(hasSessionCookie(requestWith({ cookie: 'theme=dark; language=en' })), false);
   assert.equal(hasSessionCookie(requestWith({ cookie: 'dakzo_session=malformed' })), true);
+});
+
+test('native bearer credentials stay separate from ambient browser cookies', () => {
+  const token = newToken();
+  assert.deepEqual(readSessionCredential(requestWith({ authorization: `Bearer ${token}` })), { token, transport: 'native' });
+  assert.deepEqual(readSessionCredential(requestWith({ authorization: `bearer ${token}` }), 'native'), { token, transport: 'native' });
+  assert.deepEqual(readSessionCredential(requestWith({ cookie: `dakzo_session=${token}` }), 'web'), { token, transport: 'web' });
+  assert.deepEqual(readSessionCredential(requestWith({}), 'native'), { token: null, transport: 'native' });
+  assert.deepEqual(readSessionCredential(requestWith({})), { token: null, transport: 'web' });
+  assert.throws(() => readSessionCredential(requestWith({ cookie: `dakzo_session=${token}` }), 'native'), errorCode('invalid_authentication'));
+  assert.throws(() => readSessionCredential(requestWith({ authorization: `Bearer ${token}` }), 'web'), errorCode('invalid_authentication'));
+  assert.throws(() => readSessionCredential(requestWith({ authorization: `Bearer ${token}`, cookie: 'dakzo_session=malformed' })), errorCode('invalid_authentication'));
+});
+
+test('ambiguous or malformed authorization is rejected instead of falling back to a cookie', () => {
+  const token = newToken();
+  for (const authorization of ['', 'Basic credentials', 'Bearer short', `Bearer  ${token}`, `Bearer ${token}, Bearer ${newToken()}`, [`Bearer ${token}`, `Bearer ${newToken()}`]]) {
+    assert.throws(() => readSessionCredential(requestWith({ authorization })), errorCode('invalid_authentication'));
+  }
+  const duplicate = requestWith({ authorization: `Bearer ${token}` });
+  duplicate.rawHeaders = ['Authorization', `Bearer ${token}`, 'aUtHoRiZaTiOn', `Bearer ${newToken()}`];
+  assert.throws(() => readSessionCredential(duplicate), errorCode('invalid_authentication'));
 });
 
 test('CSRF tokens are session-bound and origins require an exact configured match', () => {

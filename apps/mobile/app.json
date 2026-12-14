@@ -6,12 +6,32 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dakzo.auto"
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#0F766E"
-      }
-    }
+      },
+      "package": "com.dakzo.auto",
+      "allowBackup": false
+    },
+    "scheme": "dakzo-auto",
+    "plugins": [
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true,
+          "enableFTS": false
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
+      ],
+      "./plugins/with-smoke-network.cjs"
+    ]
   }
 }

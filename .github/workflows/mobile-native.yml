@@ -1,0 +1,136 @@
+name: Mobile native acceptance
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "apps/mobile/**"
+      - "apps/api/**"
+      - "packages/core/**"
+      - "packages/database/**"
+      - "package-lock.json"
+      - "scripts/mobile-*.ts"
+      - ".github/workflows/mobile-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_NATIVE_SMOKE: "1"
+  EXPO_PUBLIC_API_URL: http://127.0.0.1:4100
+  EXPO_NO_TELEMETRY: "1"
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+
+jobs:
+  android:
+    name: Android build, encrypted storage and native UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-postgres
+          POSTGRES_DB: dakzo_native
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dakzo_native"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:ci-only-postgres@127.0.0.1:5432/dakzo_native
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Generate test-only Android project with SQLCipher
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Install pinned local Maestro CLI
+        run: |
+          curl --fail --location --silent --show-error https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip --output "$RUNNER_TEMP/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
+          echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
+      - name: Enable emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Build and verify native Android application
+        uses: reactivecircus/android-emulator-runner@v2.34.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: node scripts/mobile-smoke-runner.ts android
+      - name: Save verification reports and fictional screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-native-verification
+          path: artifacts/native/android/
+          retention-days: 7
+          if-no-files-found: warn
+
+  ios:
+    name: iPhone simulator build, encrypted storage and native UI
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55432/dakzo_native
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Start isolated PostgreSQL on loopback
+        run: |
+          brew install postgresql@17
+          pg_bin="$(brew --prefix postgresql@17)/bin"
+          "$pg_bin/initdb" -D "$RUNNER_TEMP/dakzo-native-pg" --username=postgres --auth=trust --encoding=UTF8
+          "$pg_bin/pg_ctl" -D "$RUNNER_TEMP/dakzo-native-pg" -l "$RUNNER_TEMP/dakzo-native-pg.log" -o "-h 127.0.0.1 -p 55432" start
+          "$pg_bin/createdb" -h 127.0.0.1 -p 55432 -U postgres dakzo_native
+      - name: Generate test-only iOS project with SQLCipher
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install pinned local Maestro CLI
+        run: |
+          curl --fail --location --silent --show-error https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip --output "$RUNNER_TEMP/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
+          echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
+      - name: Build and verify native iPhone application
+        run: node scripts/mobile-smoke-runner.ts ios
+      - name: Stop isolated PostgreSQL
+        if: always()
+        run: |
+          pg_bin="$(brew --prefix postgresql@17)/bin"
+          if [ -f "$RUNNER_TEMP/dakzo-native-pg/postmaster.pid" ]; then
+            "$pg_bin/pg_ctl" -D "$RUNNER_TEMP/dakzo-native-pg" stop -m fast
+          fi
+      - name: Save verification reports and fictional screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-native-verification
+          path: artifacts/native/ios/
+          retention-days: 7
+          if-no-files-found: warn

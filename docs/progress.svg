@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="164" viewBox="0 0 960 164" role="img" aria-labelledby="title description">
   <title id="title">DAKZO Auto delivery progress</title>
-  <desc id="description">3 of 12 phases complete · 9 remaining. 0 in progress. Each segment represents one phase, not an estimate of engineering effort or vehicle coverage.</desc>
+  <desc id="description">3 of 12 phases complete · 9 remaining. 1 in progress. Each segment represents one phase, not an estimate of engineering effort or vehicle coverage.</desc>
   <rect width="960" height="164" rx="16" fill="#f6f8f9"/>
   <text x="40" y="34" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17333e">DAKZO AUTO · DELIVERY PROGRESS</text>
   <text x="40" y="61" font-family="Arial, sans-serif" font-size="18" fill="#17333e">3 of 12 phases complete · 9 remaining</text>
@@ -10,7 +10,7 @@
   <text x="147.5" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">2</text>
   <rect x="186.66666666666666" y="80" width="68.33333333333333" height="24" rx="5" fill="#087c75"><title>3. Persistent garage operations: Complete</title></rect>
   <text x="220.83333333333331" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">3</text>
-  <rect x="260" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>4. Mobile accounts and local records: Planned</title></rect>
+  <rect x="260" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>4. Mobile accounts and local records: In progress</title></rect>
   <text x="294.1666666666667" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">4</text>
   <rect x="333.3333333333333" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>5. Real diagnostic adapter connection: Planned</title></rect>
   <text x="367.5" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">5</text>

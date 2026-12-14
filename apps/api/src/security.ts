@@ -6,6 +6,8 @@ export const sessionCookieName = 'dakzo_session';
 export const sessionDurationMs = 8 * 60 * 60 * 1000;
 export const invitationDurationMs = 7 * 24 * 60 * 60 * 1000;
 export const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+export type SessionTransport = 'web' | 'native';
+export type SessionCredential = { token: string | null; transport: SessionTransport };
 
 export const newToken = () => randomBytes(32).toString('base64url');
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -20,6 +22,25 @@ export function readSessionCookie(request: IncomingMessage): string | null {
   if (cookies.length !== 1) return null;
   const value = cookies[0]!.slice(sessionCookieName.length + 1);
   return tokenPattern.test(value) ? value : null;
+}
+
+/** Authentication transports are explicit; an ambient cookie never supplies a bearer token. */
+export function readSessionCredential(request: IncomingMessage, requiredTransport?: SessionTransport): SessionCredential {
+  const authorization = request.headers.authorization;
+  const count = request.rawHeaders?.filter((_, index) => index % 2 === 0 && request.rawHeaders[index]!.toLowerCase() === 'authorization').length ?? (authorization === undefined ? 0 : 1);
+  const cookie = hasSessionCookie(request);
+  const invalid = () => new ApiError(400, 'invalid_authentication', 'Use one valid authentication transport.');
+  if (count > 1 || authorization !== undefined && (requiredTransport === 'web' || cookie)) throw invalid();
+  if (requiredTransport === 'native' && cookie) throw invalid();
+  if (authorization !== undefined) {
+    if (typeof authorization !== 'string') throw invalid();
+    const match = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization);
+    if (!match) throw invalid();
+    return { token: match[1]!, transport: 'native' };
+  }
+  return requiredTransport === 'native'
+    ? { token: null, transport: 'native' }
+    : { token: readSessionCookie(request), transport: 'web' };
 }
 
 export function sessionCookie(token: string, secure: boolean): string {

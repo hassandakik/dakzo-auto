@@ -1,6 +1,6 @@
 # DAKZO Auto API
 
-The API supports persistent garage accounts, sessions, role-based access, team invitations and workshop operations: customers, vehicles, appointments, jobs, estimates, invoices, payments and parts stock. It retains the explicitly separate diagnostic simulator. Automatic offline synchronization and real vehicle commands remain later phases.
+The API supports persistent garage accounts, separate web and native mobile sessions, role-based access, team invitations and workshop operations: customers, vehicles, appointments, jobs, estimates, invoices, payments and parts stock. It retains the explicitly separate diagnostic simulator. Automatic offline synchronization and real vehicle commands remain later phases.
 
 ## Local startup
 
@@ -12,7 +12,7 @@ npm run dev:api
 
 The workspace reads the root `.env` file. Defaults are `API_HOST=127.0.0.1` and `API_PORT=4100`. Vite forwards browser requests under `/api` to this local API. Open the web app at the exact origin configured by `APP_ORIGIN`.
 
-`DATABASE_URL` must use the restricted application database role. Migrations and role setup use the separate `MIGRATION_DATABASE_URL`. The API refuses an administrative role, a role that can bypass row security, or a schema without the expected tenant protections.
+`DATABASE_URL` must use the restricted application database role. Migrations and role setup use the separate `MIGRATION_DATABASE_URL`. Apply migration `003` before starting this API version. The API refuses an administrative role, a role that can bypass row security, or a schema without the expected tenant and session-transport protections.
 
 Without `DATABASE_URL`, the health, capability and simulated-scan endpoints remain available. Account and workshop routes return HTTP 503 with `database_unavailable`.
 
@@ -20,15 +20,23 @@ Without `DATABASE_URL`, the health, capability and simulated-scan endpoints rema
 
 - Passwords contain 15–128 Unicode characters. They are not trimmed or silently shortened.
 - Password storage uses asynchronous scrypt with a random 16-byte salt and parameters `N=131072`, `r=8`, `p=1`. Hashing runs in a bounded queue with at most two active jobs.
-- Sessions use a random 256-bit opaque token. PostgreSQL stores only its SHA-256 hash. Each session has an absolute eight-hour expiry.
+- Sessions use a random 256-bit opaque token. PostgreSQL stores only its SHA-256 hash and its immutable `web` or `native` transport. Each session has an absolute eight-hour expiry, with at most ten retained sessions per account across both transports.
 - The `dakzo_session` cookie has `HttpOnly`, `SameSite=Strict` and `Path=/api`. Production mode also requires HTTPS `APP_ORIGIN` and adds `Secure`.
 - Authenticated mutations require `X-CSRF-Token`, obtained from the current session response. It is derived from that session's secret and kept only in client memory. A supplied `Origin` must exactly match `APP_ORIGIN`. A non-browser client may omit Origin only when its session-bound CSRF token is valid.
-- Public login and registration require the configured Origin. They have IP and normalized-email attempt limits. The limiter uses the socket address and does not trust forwarding headers.
-- Login replaces the current cookie's session. Logout deletes its server-side record. Expired or removed sessions cannot access account routes.
+- Web login and registration require the configured Origin. Native login and registration may omit it; every supplied Origin on a native request, including a read, must exactly match the configured origin. Both transports share IP and normalized-email attempt limits. The limiter uses the socket address and does not trust forwarding headers.
+- Login replaces the presented session only within its own transport. Logout deletes its server-side record. Expired or removed sessions cannot access account routes.
 
 Public account registration is disabled unless `ALLOW_ACCOUNT_REGISTRATION=true`. An owner-issued invitation permits a new staff account even when public registration is closed.
 
-The attempt limiter is held in one API process. Shared limits across replicas, verified email ownership, password recovery, MFA, native mobile account screens and public deployment hardening belong to the later release work. No outbound email service is configured.
+The attempt limiter is held in one API process. Shared limits across replicas, verified email ownership, password recovery, MFA and public deployment hardening belong to the later release work. No outbound email service is configured.
+
+### Native credentials
+
+Native clients use the explicit `/api/v1/mobile/auth/` routes below. Successful registration and login return a 43-character `accessToken` and `tokenType: "Bearer"` alongside the normal session payload. These are the only responses that contain the raw native token. Native routes do not set or clear browser cookies. A subsequent session read returns the current account, memberships, CSRF token and expiry without repeating the access token.
+
+Send `Authorization: Bearer <accessToken>` for native account, garage and workshop requests. Mutations also require the session-bound `X-CSRF-Token` from the login or session response. This includes logout and invitation acceptance. The client must keep the native credential in its operating system's secure credential store, bind it to the configured API origin, use HTTPS outside local development and omit browser cookies (`credentials: "omit"`). No cross-origin browser permission or wildcard CORS header is granted.
+
+The four existing `/api/v1/auth/{register,login,session,logout}` routes remain cookie-only. `/api/v1/auth/accept-invitation` and `/api/v1/garages/**` accept either transport. A native token cannot authenticate as a cookie; a web token cannot authenticate as a bearer. A DAKZO session cookie combined with Authorization, duplicate Authorization headers, malformed Bearer credentials, or credentials for the wrong route transport produce HTTP 400 `invalid_authentication`. A correctly formed but absent, expired, revoked or wrong-transport token yields an anonymous session response; protected routes return HTTP 401 `authentication_required`. Invalid CSRF returns HTTP 403 `csrf_invalid`; a supplied disallowed Origin returns HTTP 403 `origin_not_allowed`.
 
 ## Garage roles
 
@@ -56,6 +64,10 @@ Successful routes return JSON. Errors use `{ "error": { "code": "stable_code", "
 | `POST /api/v1/auth/register` | `{email, password, displayName, locale?, garageName}` creates an owner account and garage atomically |
 | `POST /api/v1/auth/login` | `{email, password}` returns the session response and sets its cookie |
 | `POST /api/v1/auth/logout` | Revokes the current session and returns `{ok:true}` |
+| `GET /api/v1/mobile/auth/session` | Native session discovery; same user/garage payload as the web route, without an access token or cookie |
+| `POST /api/v1/mobile/auth/register` | Same registration body; returns the session payload plus `{accessToken,tokenType:"Bearer"}` with HTTP 201 |
+| `POST /api/v1/mobile/auth/login` | `{email,password}`; returns the session payload plus `{accessToken,tokenType:"Bearer"}` with HTTP 200 |
+| `POST /api/v1/mobile/auth/logout` | Bearer and CSRF required; revokes this native session and returns `{ok:true}` without a cookie |
 | `POST /api/v1/auth/accept-invitation` | `{garageId, token}` joins an existing account to its invited garage |
 | `GET /api/v1/garages` | `{garages:[...]}` for the current account |
 | `POST /api/v1/garages` | `{name}` creates another garage owned by the current account |
@@ -139,7 +151,7 @@ The database suite requires `TEST_DATABASE_URL` to name an explicit disposable P
 npm run test:db --workspace @dakzo/api
 ```
 
-The suites create separate restricted runtime logins, make actual HTTP requests, verify persisted state and remove their generated fixtures and roles afterward. They fail when the test database variable is missing. Coverage includes account/session controls, tenant and role isolation, concurrent payments and stock issues, idempotent replay, optimistic edits, document immutability, append-only corrections, job lifecycle rules, transaction rollback after a failed operation receipt, snapshot/write locking and complete history pagination.
+The suites create separate restricted runtime logins, make actual HTTP requests, verify persisted state and remove their generated fixtures and roles afterward. They fail when the test database variable is missing. Coverage includes web/native transport isolation, hashed credentials and eight-hour expiry, rotation and revocation, mixed and duplicate headers, supplied native read origins, shared authentication throttling, invitation scope, fresh memberships and finance restrictions. Existing workshop regressions cover tenant and role isolation, concurrent payments and stock issues, idempotent replay, optimistic edits, document immutability, append-only corrections, job lifecycle rules, transaction rollback after a failed operation receipt, snapshot/write locking and complete history pagination.
 
 ## Implementation references
 

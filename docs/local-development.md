@@ -52,11 +52,19 @@ This runs the progress consistency check, all workspace and script TypeScript ch
 
 `npm run test:db` additionally requires `TEST_DATABASE_URL` pointing to a dedicated disposable PostgreSQL database through a test administrator with role-creation and database-creation permission. The database and API suites create restricted roles for their checks and clean their own fixtures. The migration-upgrade test creates and removes an additional disposable database. The command fails if the test URL is absent. GitHub Actions provides its own temporary PostgreSQL 17 service and runs this gate automatically.
 
-## Upgrading an existing Phase 2 database
+## Upgrading an existing Phase 2 or Phase 3 database
 
-Run `npm run db:prepare` with the existing local configuration before starting the updated API. It applies migration `002`, preserves existing accounts and records, continues existing standard document references and updates the restricted application's grants. Migration `001` is unchanged.
+Run `npm run db:prepare` with the existing local configuration before starting the updated API. It applies outstanding migrations, preserves existing accounts and records, continues existing standard document references and updates the restricted application's grants. Migration `002` adds the workshop transaction protections; migration `003` tags web/native sessions without changing earlier migration checksums or invalidating existing web sessions. The API refuses an incomplete native-session schema.
 
 The authenticated workshop begins empty until you create its real records. Select a garage, add a customer and vehicle, then use appointments or jobs to start work. Invoices, payments and stock movements save through the API. The separate demo does not supply those records.
+
+## Native application development
+
+See [the mobile README](../apps/mobile/README.md) for custom native builds and server configuration. SQLCipher and SecureStore require a native application containing the configured modules; the ordinary Expo Go application is insufficient. The iPhone simulator can use the Mac's loopback API. An Android emulator can use `adb reverse tcp:4100 tcp:4100` for the default local API. Physical phones need a reachable development service; normal release configuration requires HTTPS.
+
+The native acceptance workflow uses an explicit `EXPO_PUBLIC_NATIVE_SMOKE=1` build flag and the separate `com.dakzo.auto.smoke` bundle identifier. Its temporary database, test API and fictional customer records exist on the CI runner only. The workflow builds Android and iOS native applications, kills/restarts their processes, independently checks PostgreSQL for duplicate records, and runs local Maestro interface checks. It does not upload native binaries, publish an app, use Maestro Cloud or contact a production database.
+
+The developer's HP can run the API, PostgreSQL and Android development tools. iOS native builds require the Mac and Xcode. CI verification complements physical-phone and workshop trials; those trials remain part of the owner/technician pilot.
 
 ## Team onboarding
 

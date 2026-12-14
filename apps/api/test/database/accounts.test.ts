@@ -118,8 +118,11 @@ describe('garage accounts with a real restricted PostgreSQL connection', { concu
         await admin.query('DELETE FROM garages WHERE id IN (SELECT garage_id FROM garage_memberships WHERE user_id = ANY($1::uuid[]))', [ids]);
         await admin.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [ids]);
       }
-      await admin.query(`DROP OWNED BY "${roleName}"`);
-      await admin.query(`DROP ROLE "${roleName}"`);
+      await admin.transaction(async client => {
+        await client.query('SELECT pg_advisory_xact_lock(21461, 1)');
+        await client.query(`DROP OWNED BY "${roleName}"`);
+        await client.query(`DROP ROLE "${roleName}"`);
+      });
       await admin.close();
     }
   });

@@ -1,47 +1,81 @@
-# DAKZO Auto mobile starter
+# DAKZO Auto native app
 
-The Expo application provides a reviewable mobile shell for the first DAKZO Auto design. All customers, jobs, values and diagnostic results in this starter are fictional demonstration data.
+Phase 4 connects the iPhone and Android app to real garage accounts. The production entry opens authentication and saved workshop records. The previous fictional workshop and diagnostic simulator remain available through **Open simulator demo**, with a separate screen and no access to account data.
 
-## Included
+## Current scope
 
-- Home, Vehicles, Diagnose and Jobs screens.
-- English, Arabic and French interface text.
-- Immediate Arabic text direction and mirrored row/navigation layouts.
-- A simulated scan through the shared `@dakzo/core` adapter interface.
-- Sample job-stage changes and localized USD presentation.
-- Visible disclosure that no vehicle is connected or modified.
+| Area | Native behavior |
+| --- | --- |
+| Accounts | HTTPS server setup, sign-in, permitted registration, invitation acceptance, session restoration, garage selection and sign-out |
+| Customers and vehicles | Read, search, create and edit, including notes and linked local customer/vehicle records |
+| Appointments | Read, create and edit booked appointments, valid local date/time entry and related vehicle/job selection |
+| Jobs | Read, create and edit complaint, notes and supported working states; technician edits retain the vehicle link |
+| Device drafts | Encrypted local creates/edits, explicit per-draft send, dependency ordering, conflict review, frozen retries after an uncertain response |
+| Parts and financial records | Read stock quantities/movements, estimates, invoices, line items, payments and reversals according to the current role |
+| Activity | Most recent saved workshop activity; full audit history remains on the web dashboard |
+| Languages | English, French and Arabic; mirrored Arabic rows/navigation and readable right-to-left forms |
 
-The sample state lasts for the current application session. Authentication, production storage and automatic record synchronization are still to be implemented.
+Archiving, appointment check-in, job closure/reopening, document issuance, payments/reversals, inventory adjustments, printing, team administration and the full audit browser remain web dashboard workflows. This phase does not claim complete command parity with the web application.
 
-## Run from the repository root
+Automatic synchronization belongs to Phase 9. Hardware diagnostics, vehicle coding, Bluetooth connectivity and ECU commands are not implemented here. The separate simulator produces fictional results only.
 
-Install the workspace dependencies once from the repository root. Then run the mobile workspace.
+## Start a native development build
+
+Run dependency installation from the repository root:
 
 ```sh
-npm install
-npm run start --workspace @dakzo/mobile
+npm ci
+npm run dev --workspace @dakzo/api
 ```
 
-The starter can be opened on a compatible Expo development environment. A native iOS simulator requires macOS and Xcode. Physical iPhone and Android testing is needed to verify layout, accessibility and actual device behavior.
+Use the existing local API/database configuration in [local development](../../docs/local-development.md). Configure a phone-reachable HTTPS origin, or a private LAN/loopback HTTP origin in a development build:
 
-## Dependency baseline
+```sh
+EXPO_PUBLIC_API_URL=https://garage.example.com npm run ios --workspace @dakzo/mobile
+EXPO_PUBLIC_API_URL=https://garage.example.com npm run android --workspace @dakzo/mobile
+```
 
-The initial dependency versions follow the official `expo-template-blank-typescript` version `58.0.39`, retrieved on 14 December 2026. The template specifies Expo `~58.1.3`, React `19.3.0`, React Native `0.88.2` and Expo Status Bar `~58.0.6`. The root workspace lockfile records the resolved versions.
+You can also leave `EXPO_PUBLIC_API_URL` unset and enter the server in the app. A physical phone cannot reach the development computer through the phone’s own `localhost`. Use a reachable HTTPS development endpoint or the development computer’s private LAN address.
 
-See the [Expo monorepo documentation](https://docs.expo.dev/guides/monorepos/) for the workspace layout and the [Expo project setup documentation](https://docs.expo.dev/more/create-expo/) for the template workflow.
+These commands require a macOS/Xcode iOS environment or a configured Android SDK/emulator. The repository’s Expo config plugins enable SQLCipher and SecureStore. **Expo Go is not supported.** Before creating any account tables, the app verifies `PRAGMA cipher_version`; ordinary unencrypted SQLite fails closed. Plugin changes require rebuilding the native application.
 
-## Native Bluetooth work that remains
+Production builds accept HTTPS origins only. Native development builds additionally permit explicit localhost and private IP HTTP addresses. The CI fixture uses the separate `com.dakzo.auto.smoke` bundle and the explicit `EXPO_PUBLIC_NATIVE_SMOKE=1` entry; that exception is restricted to `http://127.0.0.1:4100` in its smoke controller.
 
-The mobile starter requests no Bluetooth permissions and implements no Bluetooth connection. The simulated adapter returns fictional data in memory.
+## Authentication and device storage
 
-The next adapter implementation needs platform permissions, device discovery, pairing, transport framing, timeouts, disconnect handling and real hardware tests. Its protocol must follow the manufacturer's documented interface. Integration with a native Bluetooth library will require an appropriate development build and confirmation that the library supports the chosen Expo and React Native versions.
+The native API uses opaque bearer sessions, separate from browser cookie sessions. Requests use `expo/fetch` with cookies omitted and redirects rejected. Mutations include the session-bound CSRF token. Server configuration accepts an origin rather than a URL with credentials, query parameters or page paths.
 
-OBDLink publishes [CX integration notes for iOS and Android](https://support.obdlink.com/support/solutions/articles/43000746707-obdlink-cx-adapter-notes). That documentation describes an interface. It does not establish DAKZO Auto's vehicle-specific diagnostic or coding coverage.
+Bearer and CSRF credentials live in native SecureStore. Garage/account metadata, workshop snapshots, local changes, operation identities and local-to-server mappings live in a per-origin, per-user SQLCipher database. Each database has a random 256-bit key held separately in SecureStore. The native driver uses one connection; the storage layer serializes its transactions. Passwords are cleared from form state after authentication and never enter local storage.
 
-No ECU writing or coding operation is implemented in this starter. Every future operation needs its own compatibility information and verification.
+Offline access ends at the session’s known expiry (the API issues eight-hour sessions). Device storage does not extend that deadline. The stored credential binds the exact garage memberships, roles and permissions of its last successful authorization cache. An older credential without that binding requires one online refresh. Known access changes replace visible scope immediately; unsuccessful authorization persistence locks access instead of reopening an older privileged cache. Revocation locks the encrypted account while preserving uncertain operation identities for later authorized reconciliation. A newly verified server role removes forbidden financial data and revoked-garage records.
 
-## Validation scope
+The app displays **Server verified** or **Saved records · offline**, the last access check, snapshot time and offline expiry. Cached access is the last verified authorization; remote revocation cannot be discovered without connectivity. On foreground return, the app revalidates when online mode is active, without automatically sending drafts.
 
-The initial mobile starter passed TypeScript checking and Android and iOS Metro/Hermes exports on 14 December 2026. Android bundled 603 modules and iOS bundled 605 modules in the development workspace.
+## Local work and explicit reconciliation
 
-These checks cover types and JavaScript bundling. Native application builds, simulator execution, accessibility behavior and physical-device testing remain outstanding. Record those results after testing on the owner's Mac and physical phones.
+1. Save a new or edited record with **Save on this device**. It appears with a local draft label and is not yet a committed garage record.
+2. A local customer can be selected for a local vehicle; that vehicle can be selected for a local job or appointment.
+3. Reconnect and refresh to revalidate authorization and fetch current records. This sends no draft.
+4. Open **Device drafts**, review the details, and send each draft explicitly. Send parent customer/vehicle/job records before dependent drafts. Acknowledged server identifiers replace local references durably.
+5. When a response is lost after sending, the app labels the outcome unknown and freezes the original body and operation ID. Reconnecting and retrying that original operation retrieves its receipt rather than creating a duplicate. Editing and discarding are unavailable while an outcome remains uncertain.
+6. A version conflict retains the entered values. Refresh, compare them to the latest server record, and explicitly keep the reviewed values as a new local attempt. That action does not send automatically; a changed version during review requires renewed review.
+
+Drafts and notes are useful working records, not stock reservations or issued financial documents. Server business validation still applies when a draft is sent. Deleting an editable local draft is blocked when other drafts depend on it.
+
+**Sign out & clear this device** first revokes the server session, then removes this account’s device records and keys. The confirmation warns that drafts in all of that account’s garages are removed. **Forget account on this device** supports explicit local removal without connectivity; an unreachable server session retains its existing expiry rather than being claimed revoked. Review or export needed work before device cleanup.
+
+## Verification
+
+```sh
+npm run typecheck --workspace @dakzo/mobile
+npm test --workspace @dakzo/mobile
+npm run export:platforms --workspace @dakzo/mobile
+```
+
+Unit/integration checks exercise the strict native client, lifecycle controller, real file-backed SQLite store, authorization failures, expiry, stale scope, local relationships, calendar validation, lost responses, idempotent manual retries and conflict review. Node SQLite tests verify storage behavior; they do not establish native encryption by themselves.
+
+The [native CI workflow](../../.github/workflows/mobile-native.yml) builds actual native release test applications for an Android emulator and iOS simulator. The smoke entry checks actual SecureStore and SQLCipher, rejects a deliberately wrong encryption key, saves linked records offline, loses a real committed HTTP response, and stops at a persisted `restart-ready` checkpoint. The external runner kills and relaunches the app process. Only that second process can report success after restoring the credential and encrypted draft state, retrying the original operation, reconciling relationships, enforcing expiry/isolation, and signing out. A separate gateway independently checks PostgreSQL counts and operation receipts. Maestro then exercises real translated auth and native create/save/send screens.
+
+The smoke receiver receives only platform, stage, bounded check labels and error codes. It receives no bearer tokens, passwords or customer payloads. Fixtures use fictional data in a disposable loopback database. This entry is not part of normal startup.
+
+Native acceptance evidence and the current phase status are maintained in [project status](../../docs/status.md) and [Phase 4 records](../../docs/phase-4-mobile-records.md). JavaScript exports and unit tests are not substitutes for the native execution gates. Physical-phone accessibility, device backup/restore behavior and hardware transport validation remain separate pilot work.

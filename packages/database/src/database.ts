@@ -87,6 +87,21 @@ export class Database {
     if (policies.rows.length !== tenantTables.length || policies.rows.some(table => !table.relrowsecurity || !table.relforcerowsecurity)) {
       throw new Error('Tenant schema is incomplete or row security is not enforced. Apply the reviewed migrations before starting the API.');
     }
+    const sessions = await this.query<{ transport_ready: boolean; constraint_ready: boolean; trigger_ready: boolean }>(`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_attribute a
+        WHERE a.attrelid = 'public.sessions'::regclass AND a.attname = 'transport'
+          AND a.attnotnull AND NOT a.attisdropped AND a.atttypid = 'text'::regtype
+      ) AS transport_ready,
+      EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.sessions'::regclass
+        AND conname = 'sessions_transport_valid' AND contype = 'c' AND convalidated) AS constraint_ready,
+      EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.sessions'::regclass
+        AND tgname = 'sessions_transport_immutable' AND tgenabled IN ('O', 'A')) AS trigger_ready
+    `);
+    const session = sessions.rows[0];
+    if (!session?.transport_ready || !session.constraint_ready || !session.trigger_ready) {
+      throw new Error('Session transport protection is incomplete. Apply the reviewed migrations before starting the API.');
+    }
   }
 
   close(): Promise<void> {

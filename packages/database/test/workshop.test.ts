@@ -135,7 +135,7 @@ test('the operations migration preserves existing documents and advances their n
     await legacy.query('INSERT INTO public.jobs (id, garage_id, vehicle_id, reference) VALUES ($1, $2, $3, $4)', [jobId, garageId, vehicleId, 'JOB-000042']);
     await legacy.query('INSERT INTO public.estimates (garage_id, job_id, reference) VALUES ($1, $2, $3)', [garageId, jobId, 'EST-000012']);
     await legacy.query('INSERT INTO public.invoices (garage_id, job_id, reference) VALUES ($1, $2, $3)', [garageId, jobId, 'INV-000009']);
-    assert.deepEqual((await runMigrations(legacy)).applied, ['002']);
+    assert.deepEqual((await runMigrations(legacy)).applied, migrations.filter(value => value.version !== '001').map(value => value.version));
     const counters = await legacy.query<{ kind: string; next_value: string }>('SELECT kind, next_value FROM public.document_counters ORDER BY kind');
     assert.deepEqual(counters.rows, [{ kind: 'estimate', next_value: '12' }, { kind: 'invoice', next_value: '9' }, { kind: 'job', next_value: '42' }]);
     const next = await legacy.query<{ next_value: string }>("UPDATE public.document_counters SET next_value = next_value + 1 WHERE garage_id = $1 AND kind = 'job' RETURNING next_value", [garageId]);

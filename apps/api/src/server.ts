@@ -7,7 +7,8 @@ import { ApiError, invalidInput } from './errors.ts';
 import { validatePassword } from './passwords.ts';
 import { AuthRateLimiter } from './rate-limit.ts';
 import type { RateLimitOptions } from './rate-limit.ts';
-import { expiredSessionCookie, hasSessionCookie, normalizeAllowedOrigins, readSessionCookie, sessionCookie, validateCsrf, validateOrigin } from './security.ts';
+import { expiredSessionCookie, hasSessionCookie, normalizeAllowedOrigins, readSessionCredential, sessionCookie, validateCsrf, validateOrigin } from './security.ts';
+import type { SessionCredential } from './security.ts';
 import { allowFields, emailField, invitationField, localeField, readJson, roleField, textField, uuidField } from './validation.ts';
 import { WorkshopService } from './workshop.ts';
 import { workshopRoute } from './workshop-routes.ts';
@@ -47,8 +48,8 @@ export function createApiServer(options: ApiOptions = {}) {
       if (!service || !await ready) throw new ApiError(503, 'database_unavailable', 'Garage accounts need a configured database.');
       return service;
     };
-    const requireSession = async (accounts: AccountService, mutation: boolean): Promise<AuthenticatedSession> => {
-      const session = await accounts.session(readSessionCookie(request));
+    const requireSession = async (accounts: AccountService, mutation: boolean, credential: SessionCredential): Promise<AuthenticatedSession> => {
+      const session = await accounts.session(credential.token, credential.transport);
       if (!session) throw new ApiError(401, 'authentication_required', 'Sign in to continue.');
       if (mutation) {
         validateCsrf(request, session.token);
@@ -74,7 +75,7 @@ export function createApiServer(options: ApiOptions = {}) {
         send(200, {
           source: 'development-catalog', supportedLocales: ['en', 'ar', 'fr'], currency: 'USD',
           vehicleYearTarget: { from: 2013, to: 2027 }, verifiedVehicleConfigurations: [],
-          realVehicleCommands: false, available: ['simulated-diagnostics', ...(workshop ? ['persistent-garage-operations'] : [])],
+          realVehicleCommands: false, available: ['simulated-diagnostics', ...(service ? ['native-mobile-accounts'] : []), ...(workshop ? ['persistent-garage-operations'] : [])],
           accountsConfigured: !!service,
           planned: ['bluetooth-connection', 'vehicle-diagnostics', 'verified-coding', 'garage-synchronization'],
         });
@@ -88,20 +89,27 @@ export function createApiServer(options: ApiOptions = {}) {
         } finally { await adapter.disconnect(); }
         return;
       }
-      if (!path.startsWith('/api/v1/auth/') && path !== '/api/v1/garages' && !path.startsWith('/api/v1/garages/')) {
+      const nativeAuth = path.startsWith('/api/v1/mobile/auth/');
+      const authAction = nativeAuth ? path.slice('/api/v1/mobile/auth/'.length) : path.startsWith('/api/v1/auth/') ? path.slice('/api/v1/auth/'.length) : null;
+      if (!nativeAuth && !path.startsWith('/api/v1/auth/') && path !== '/api/v1/garages' && !path.startsWith('/api/v1/garages/')) {
         send(404, { error: { code: 'not_found', message: 'This API route is not available.' } });
         return;
       }
 
       const accounts = await accountService();
-      if (method === 'GET' && path === '/api/v1/auth/session') {
-        const session = await accounts.session(readSessionCookie(request));
-        if (!session && hasSessionCookie(request)) response.setHeader('Set-Cookie', expiredSessionCookie(secureCookies));
+      const webSessionRoute = !nativeAuth && authAction !== null && ['session', 'register', 'login', 'logout'].includes(authAction);
+      const credential = readSessionCredential(request, nativeAuth ? 'native' : webSessionRoute ? 'web' : undefined);
+      // Native requests do not need an Origin, but a supplied one is always
+      // checked, including reads. No cross-origin browser grant is added.
+      if (credential.transport === 'native') validateOrigin(request, origins, false);
+      if (method === 'GET' && authAction === 'session') {
+        const session = await accounts.session(credential.token, credential.transport);
+        if (!nativeAuth && !session && hasSessionCookie(request)) response.setHeader('Set-Cookie', expiredSessionCookie(secureCookies));
         send(200, await accounts.sessionPayload(session));
         return;
       }
-      if (method === 'POST' && path === '/api/v1/auth/register') {
-        validateOrigin(request, origins, true);
+      if (method === 'POST' && authAction === 'register') {
+        validateOrigin(request, origins, !nativeAuth);
         const body = await readJson(request);
         allowFields(body, ['email', 'password', 'displayName', 'garageName', 'locale', 'invitation']);
         const email = emailField(body.email);
@@ -113,32 +121,40 @@ export function createApiServer(options: ApiOptions = {}) {
           locale: localeField(body.locale), invitation,
           garageName: invitation ? undefined : textField(body.garageName, 'Garage name', 160),
         };
-        const session = await accounts.register(input);
-        response.setHeader('Set-Cookie', sessionCookie(session.token, secureCookies));
-        send(201, await accounts.sessionPayload(session));
+        const session = await accounts.register(input, nativeAuth ? 'native' : 'web');
+        const payload = await accounts.sessionPayload(session);
+        if (nativeAuth) send(201, { ...payload, accessToken: session.token, tokenType: 'Bearer' });
+        else {
+          response.setHeader('Set-Cookie', sessionCookie(session.token, secureCookies));
+          send(201, payload);
+        }
         return;
       }
-      if (method === 'POST' && path === '/api/v1/auth/login') {
-        validateOrigin(request, origins, true);
+      if (method === 'POST' && authAction === 'login') {
+        validateOrigin(request, origins, !nativeAuth);
         const body = await readJson(request);
         allowFields(body, ['email', 'password']);
         const email = emailField(body.email);
         limiter.consume(remoteAddress, email);
         if (typeof body.password !== 'string' || !body.password.length || [...body.password].length > 128) throw invalidInput('Enter your email and password.');
-        const session = await accounts.login(email, body.password, readSessionCookie(request));
-        response.setHeader('Set-Cookie', sessionCookie(session.token, secureCookies));
-        send(200, await accounts.sessionPayload(session));
+        const session = await accounts.login(email, body.password, credential.token, nativeAuth ? 'native' : 'web');
+        const payload = await accounts.sessionPayload(session);
+        if (nativeAuth) send(200, { ...payload, accessToken: session.token, tokenType: 'Bearer' });
+        else {
+          response.setHeader('Set-Cookie', sessionCookie(session.token, secureCookies));
+          send(200, payload);
+        }
         return;
       }
 
-      const session = await requireSession(accounts, method !== 'GET');
+      const session = await requireSession(accounts, method !== 'GET', credential);
       if (workshop && path.includes('/workshop')) {
         const handled = await workshopRoute(workshop, session.user.id, request);
         if (handled) { send(handled.status, handled.data); return; }
       }
-      if (method === 'POST' && path === '/api/v1/auth/logout') {
+      if (method === 'POST' && authAction === 'logout') {
         await accounts.logout(session);
-        response.setHeader('Set-Cookie', expiredSessionCookie(secureCookies));
+        if (!nativeAuth) response.setHeader('Set-Cookie', expiredSessionCookie(secureCookies));
         send(200, { ok: true });
         return;
       }

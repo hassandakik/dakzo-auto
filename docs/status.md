@@ -47,13 +47,19 @@ Real-browser acceptance passed 18 checkpoints against PostgreSQL, covering the f
 
 The final local gates passed: `npm run check` completed all workspace TypeScript checks, 77 setup/domain/API/client tests, the generated-progress check and the production web build. `npm run test:db` passed 59 real PostgreSQL tests (35 HTTP/API and 24 database tests), including migration upgrades and concurrent setup. No tests were skipped. [GitHub CI passed for Phase 3](https://github.com/hassandakik/dakzo-auto/actions/runs/49276425312) on implementation commit `3ebc9b1509ad1d5ea459b1ca5ccaad43aa73ee20`, including the same TypeScript, progress, unit, PostgreSQL and web-build gates. The roadmap now records 3 of 12 phases complete, with 9 remaining.
 
+## Phase 4 in progress
+
+Native authentication and the additive session-transport migration are implemented. The mobile app is being completed with encrypted SQLite records, local operational drafts, explicit manual submission and role-filtered financial reading. The native CI acceptance uses a separate test application, fictional records and an isolated PostgreSQL API to verify secure storage, process-restart recovery, exact retry identity and the real native interface in three languages.
+
+Phase 4 remains in progress until its local, native build and simulator/emulator gates pass. Results below will be updated after verification; writing a workflow does not count as passing it.
+
 ## Current limits and remaining work
 
-- Saved workshop reads and writes need the API. Native local storage is Phase 4; automatic offline synchronization is Phase 9.
+- Saved web workshop reads and writes need the API. Native encrypted records and manual offline drafts are Phase 4; automatic offline synchronization is Phase 9.
 - Amounts are USD integer cents and quantities use whole units. A tax engine, discounts, fractional quantities and payment-provider processing are not part of these workflows.
 - Payments are recorded receipts, not charges initiated with a card or banking provider. Marking an estimate as sent records its status; it does not send an email or message.
 - Workshop snapshots return the complete initial record set. Large-workshop pagination and search optimization remain scaling work; history already has explicit pagination.
 - Real adapter connections, vehicle diagnostics, diagnostic reports and verified coding remain Phases 5–8. The 2013–2027 range remains a coverage goal.
-- Native device testing, workshop pilots, account recovery, email verification, backup recovery, monitoring, deployment and commercial onboarding remain later delivery gates.
+- Native simulator/emulator verification is a Phase 4 gate. Physical-phone and workshop pilots, account recovery, email verification, backup recovery, monitoring, deployment and commercial onboarding remain later delivery gates.
 
 This is a development application with verified web and database workflows. It is not a released diagnostic tool. The branch remains a draft pull request, with no production deployment configured.

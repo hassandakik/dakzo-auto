@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from './passwords.ts';
 import { hasPermission, permissionsFor } from './permissions.ts';
 import type { GarageRole, Permission } from './permissions.ts';
 import { csrfForSession, invitationDurationMs, newToken, sessionDurationMs, tokenHash } from './security.ts';
+import type { SessionTransport } from './security.ts';
 import type { InvitationInput } from './validation.ts';
 
 type UserRow = { id: string; email: string; display_name: string; locale: 'en' | 'ar' | 'fr'; password_hash?: string };
@@ -12,7 +13,7 @@ type MemberRow = { user_id: string; email: string; display_name: string; role: G
 type InvitationRow = { id: string; garage_id: string; email: string; role: GarageRole; created_by: string; expires_at: Date; accepted_at: Date | null };
 export type AccountUser = { id: string; email: string; displayName: string; locale: 'en' | 'ar' | 'fr' };
 export type GarageSummary = { id: string; name: string; currency: 'USD'; role: GarageRole; permissions: Permission[] };
-export type AuthenticatedSession = { user: AccountUser; token: string; expiresAt: Date };
+export type AuthenticatedSession = { user: AccountUser; token: string; expiresAt: Date; transport: SessionTransport };
 export type Registration = {
   email: string; password: string; displayName: string; locale: 'en' | 'ar' | 'fr';
   garageName?: string; invitation?: InvitationInput;
@@ -33,15 +34,15 @@ export class AccountService {
     this.registrationEnabled = options.registrationEnabled ?? false;
   }
 
-  async session(token: string | null): Promise<AuthenticatedSession | null> {
+  async session(token: string | null, transport: SessionTransport = 'web'): Promise<AuthenticatedSession | null> {
     if (!token) return null;
     const result = await this.database.query<UserRow & { expires_at: Date }>(`
       SELECT u.id, u.email, u.display_name, u.locale, s.expires_at
       FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.expires_at > $2
-    `, [tokenHash(token), this.now()]);
+      WHERE s.token_hash = $1 AND s.expires_at > $2 AND s.transport = $3
+    `, [tokenHash(token), this.now(), transport]);
     const row = result.rows[0];
-    return row ? { user: userView(row), token, expiresAt: row.expires_at } : null;
+    return row ? { user: userView(row), token, expiresAt: row.expires_at, transport } : null;
   }
 
   async sessionPayload(session: AuthenticatedSession | null) {
@@ -53,7 +54,7 @@ export class AccountService {
     };
   }
 
-  async register(input: Registration): Promise<AuthenticatedSession> {
+  async register(input: Registration, transport: SessionTransport = 'web'): Promise<AuthenticatedSession> {
     if (!this.registrationEnabled && !input.invitation) throw new ApiError(403, 'registration_disabled', 'Account registration requires an invitation.');
     const passwordHash = await hashPassword(input.password);
     try {
@@ -62,7 +63,7 @@ export class AccountService {
           const invitation = await this.lockInvitation(client, input.invitation!, input.email);
           const user = await this.insertUser(client, input, passwordHash);
           await this.finishInvitation(client, invitation, user);
-          return this.insertSession(client, user);
+          return this.insertSession(client, user, transport);
         });
       }
       return await this.database.transaction(async client => {
@@ -72,7 +73,7 @@ export class AccountService {
         await client.query('INSERT INTO garage_memberships (garage_id, user_id, role) VALUES ($1, $2, $3)', [garageId, user.id, 'owner']);
         await client.query("SELECT set_config('dakzo.garage_id', $1, true)", [garageId]);
         await this.audit(client, garageId, user.id, 'garage.created', 'garage', garageId, { initialOwner: true });
-        return this.insertSession(client, user);
+        return this.insertSession(client, user, transport);
       });
     } catch (error) {
       if (this.isDatabaseError(error, '23505', 'users_email_key')) throw new ApiError(409, 'email_in_use', 'An account with this email already exists. Sign in to continue.');
@@ -80,19 +81,19 @@ export class AccountService {
     }
   }
 
-  async login(email: string, password: string, previousToken: string | null): Promise<AuthenticatedSession> {
+  async login(email: string, password: string, previousToken: string | null, transport: SessionTransport = 'web'): Promise<AuthenticatedSession> {
     const result = await this.database.query<UserRow>('SELECT id, email, display_name, locale, password_hash FROM users WHERE email = $1', [email]);
     const row = result.rows[0];
     const matches = await verifyPassword(password, row?.password_hash);
     if (!row || !matches) throw new ApiError(401, 'invalid_credentials', 'Email or password is incorrect.');
     return this.database.transaction(async client => {
-      if (previousToken) await client.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash(previousToken)]);
-      return this.insertSession(client, userView(row));
+      if (previousToken) await client.query('DELETE FROM sessions WHERE token_hash = $1 AND transport = $2', [tokenHash(previousToken), transport]);
+      return this.insertSession(client, userView(row), transport);
     });
   }
 
   async logout(session: AuthenticatedSession): Promise<void> {
-    await this.database.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash(session.token)]);
+    await this.database.query('DELETE FROM sessions WHERE token_hash = $1 AND transport = $2', [tokenHash(session.token), session.transport]);
   }
 
   async listGarages(userId: string): Promise<GarageSummary[]> {
@@ -212,14 +213,14 @@ export class AccountService {
     return userView(result.rows[0]!);
   }
 
-  private async insertSession(client: DatabaseClient, user: AccountUser): Promise<AuthenticatedSession> {
+  private async insertSession(client: DatabaseClient, user: AccountUser, transport: SessionTransport): Promise<AuthenticatedSession> {
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [user.id]);
     await client.query('DELETE FROM sessions WHERE user_id = $1 AND expires_at <= $2', [user.id, this.now()]);
     await client.query('DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE user_id = $1 ORDER BY created_at DESC, id DESC OFFSET 9)', [user.id]);
     const token = newToken();
     const expiresAt = new Date(this.now().getTime() + sessionDurationMs);
-    await client.query('INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)', [user.id, tokenHash(token), expiresAt]);
-    return { user, token, expiresAt };
+    await client.query('INSERT INTO sessions (user_id, token_hash, expires_at, transport) VALUES ($1, $2, $3, $4)', [user.id, tokenHash(token), expiresAt, transport]);
+    return { user, token, expiresAt, transport };
   }
 
   private async authorize(client: DatabaseClient, userId: string, garageId: string, permission: Permission): Promise<GarageRow> {

@@ -1,5 +1,6 @@
 import { registerRootComponent } from 'expo';
 
 import App from './App';
+import NativeSmokeApp from './NativeSmokeApp';
 
-registerRootComponent(App);
+registerRootComponent(process.env.EXPO_PUBLIC_NATIVE_SMOKE === '1' ? NativeSmokeApp : App);

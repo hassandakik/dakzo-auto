@@ -1,0 +1,105 @@
+appId: com.dakzo.auto.smoke
+---
+# Storage acceptance has completed and signed out before this real UI flow starts.
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
+- tapOn:
+    id: language-fr
+- assertVisible: "Se connecter"
+- takeScreenshot: french-authentication
+- tapOn:
+    id: language-ar
+- assertVisible: "تسجيل الدخول"
+- takeScreenshot: arabic-authentication
+- tapOn:
+    id: language-en
+- tapOn:
+    id: auth-email
+- inputText: "native-smoke-${PLATFORM}@example.test"
+- tapOn:
+    id: auth-password
+- inputText: "Fictional-native-smoke-password-2026"
+- hideKeyboard
+- tapOn:
+    id: auth-submit
+- extendedWaitUntil:
+    visible:
+      id: mobile-workspace
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: nav-customers
+    direction: DOWN
+- tapOn:
+    id: nav-customers
+- takeScreenshot: customers
+- scrollUntilVisible:
+    element:
+      id: add-customers
+    direction: DOWN
+- tapOn:
+    id: add-customers
+- tapOn:
+    id: field-displayName
+- inputText: "Native UI customer"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: save-local
+    direction: DOWN
+- tapOn:
+    id: save-local
+- scrollUntilVisible:
+    element:
+      id: nav-drafts
+    direction: UP
+- tapOn:
+    id: nav-drafts
+- scrollUntilVisible:
+    element:
+      id: draft-review-first
+    direction: DOWN
+- tapOn:
+    id: draft-review-first
+- scrollUntilVisible:
+    element:
+      id: send-draft
+    direction: DOWN
+- tapOn:
+    id: send-draft
+- extendedWaitUntil:
+    notVisible:
+      id: send-draft
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: nav-customers
+    direction: UP
+- tapOn:
+    id: nav-customers
+- scrollUntilVisible:
+    element: "Native UI customer"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: nav-vehicles
+    direction: UP
+- tapOn:
+    id: nav-vehicles
+- takeScreenshot: vehicles
+- scrollUntilVisible:
+    element:
+      id: nav-jobs
+    direction: DOWN
+- tapOn:
+    id: nav-jobs
+- takeScreenshot: jobs
+- scrollUntilVisible:
+    element:
+      id: nav-drafts
+    direction: DOWN
+- tapOn:
+    id: nav-drafts
+- takeScreenshot: local-records
