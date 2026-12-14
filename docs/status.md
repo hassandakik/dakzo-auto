@@ -41,17 +41,46 @@ Owners and managers can manage estimates, invoices and payments. Technicians and
 
 The database has forced garage isolation on 17 tenant tables. Migration 002 upgrades the Phase 2 schema without changing migration 001. Issued documents and original payment/stock records are protected by database constraints, triggers and restricted grants.
 
-## Verification
+## Phase 3 verification
 
 Real-browser acceptance passed 18 checkpoints against PostgreSQL, covering the full customer-to-payment workflow, a complete invoice/payment/stock correction, lost-response payment retry, conflicting edits, record history, technician and viewer boundaries, multiple garages, persistence after reload, invoice printing, English/French/Arabic and API outages. The Arabic layout fit a 390-pixel viewport. Three of these recovery checks verified malformed successful responses, session expiry after a lost response, and recovery by the original owner after another user signs in. No unexpected browser or API errors were observed.
 
-The final local gates passed: `npm run check` completed all workspace TypeScript checks, 77 setup/domain/API/client tests, the generated-progress check and the production web build. `npm run test:db` passed 59 real PostgreSQL tests (35 HTTP/API and 24 database tests), including migration upgrades and concurrent setup. No tests were skipped. [GitHub CI passed for Phase 3](https://github.com/hassandakik/dakzo-auto/actions/runs/49276425312) on implementation commit `3ebc9b1509ad1d5ea459b1ca5ccaad43aa73ee20`, including the same TypeScript, progress, unit, PostgreSQL and web-build gates. The roadmap now records 3 of 12 phases complete, with 9 remaining.
+The final local gates passed: `npm run check` completed all workspace TypeScript checks, 77 setup/domain/API/client tests, the generated-progress check and the production web build. `npm run test:db` passed 59 real PostgreSQL tests (35 HTTP/API and 24 database tests), including migration upgrades and concurrent setup. No tests were skipped. [GitHub CI passed for Phase 3](https://github.com/hassandakik/dakzo-auto/actions/runs/49276425312) on implementation commit `3ebc9b1509ad1d5ea459b1ca5ccaad43aa73ee20`, including the same TypeScript, progress, unit, PostgreSQL and web-build gates. At that checkpoint, the roadmap recorded 3 of 12 phases complete, with 9 remaining.
 
-## Phase 4 in progress
+## Phase 4 implementation and verification
 
-Native authentication and the additive session-transport migration are implemented. The mobile app is being completed with encrypted SQLite records, local operational drafts, explicit manual submission and role-filtered financial reading. The native CI acceptance uses a separate test application, fictional records and an isolated PostgreSQL API to verify secure storage, process-restart recovery, exact retry identity and the real native interface in three languages.
+The native iPhone and Android application now opens real garage accounts. The previous fictional simulator remains an explicit separate mode.
 
-Phase 4 remains in progress until its local, native build and simulator/emulator gates pass. Results below will be updated after verification; writing a workflow does not count as passing it.
+| Area | Implemented behavior |
+|---|---|
+| Native accounts | Registration when enabled, invited registration, sign-in, restored sessions, garage selection, invitation acceptance and sign-out. |
+| Device credentials | Origin-scoped opaque credentials in SecureStore; native sessions are isolated from browser cookies, with bound CSRF and an absolute expiry. |
+| Encrypted records | SQLCipher databases per server/account, garage-scoped records, strict migrations and no plaintext fallback. |
+| Operational work | Search/read customers, vehicles, appointments and jobs; create/edit local records, multilingual notes and permitted job work status. |
+| Linked drafts | Local customer → vehicle → job/appointment references, with explicit dependency ordering and durable confirmed server mappings. |
+| Manual reconciliation | Save locally, inspect a draft, then explicitly send. Reconnect refreshes access and records without submitting drafts. |
+| Interrupted saves | Persist the exact operation before sending; retain uncertain identity/body after process termination; retry without duplicating server records. |
+| Conflict review | Preserve entered values and the displayed server version; require renewed review if a background refresh changes that version. |
+| Role-filtered reading | Inventory, movements, estimates, invoices, recorded payments/reversals and recent activity according to the current garage role. |
+| Languages | English, French and Arabic forms, labels, messages, currency/date presentation and mirrored RTL layouts. |
+
+Fresh role reductions and garage removals purge unauthorized cached records. Confirmed revocation locks cached authorization while retaining encrypted uncertain operation identities for the original user to resolve after reauthentication. A credential-bound offline permission scope prevents a newly reduced role from reopening an older privileged cache after interrupted persistence. Explicit sign-out/device removal requires confirmation with the pending draft count and clears device account data.
+
+Offline access is limited by the last validated session expiry. It cannot discover remote membership changes until reconnecting. Financial and lifecycle commands remain in the web workshop: financial document changes, payments, stock adjustments, archiving, appointment check-in, job closure/reopening, printing and full history. Automatic background/cross-device synchronization remains Phase 9.
+
+### Phase 4 evidence
+
+- `npm run check` passed all workspace/script TypeScript checks, the generated tracker check, **125 tests** and the web production build. Test counts: 4 setup, 16 API, 46 mobile, 28 web clients and 31 shared domain tests.
+- Mobile tests include **16 actual file-based SQLite tests**, **15 controller tests**, **8 API-client tests** and **7 view-model tests**, covering persistence across reopen, linked records, scope/expiry, access changes, rollback, uncertain retries, stale responses and conflict review.
+- `npm run test:db` passed **74 real PostgreSQL 17 tests**: 49 HTTP/API tests and 25 database tests, with no skipped tests. The cleanup of concurrently executing test roles now uses the same setup lock as migrations/grants.
+- Android and iOS Metro/Hermes exports passed. Native prebuilds enable SQLCipher on both platforms, and smoke → normal regeneration restores the normal transport restrictions.
+- [Standard CI passed](https://github.com/hassandakik/dakzo-auto/actions/runs/49286515471) on `61b84c6b5064e9a702618801d0e1f9bf213fd998`.
+- [The second native run](https://github.com/hassandakik/dakzo-auto/actions/runs/49286515453) built and ran the Android application. All 14 native storage/account checks passed, including an external process termination, offline restoration and exact retry after a committed response was lost. Independent PostgreSQL queries confirmed one linked customer, vehicle and job, three operation receipts and one customer-create event. Its UI test exposed a keyboard-obscured password field in the small emulator, so the test now explicitly dismisses the keyboard and scrolls to the next control. The captured screen also prompted a status-bar contrast correction. The complete Android UI gate still requires a passing rerun.
+- The first iPhone attempt exposed a fresh-runner Expo CLI state-directory issue; the runner now creates that directory before device discovery. The second iPhone job was queued when these results were recorded. iPhone native success is not yet recorded.
+
+The native acceptance builds a separate test application with fictional records and an isolated API. It checks actual SecureStore and SQLCipher behavior, requires an external OS process termination/relaunch, verifies exact retries and linked records independently in PostgreSQL, then exercises native language/sign-in/customer-entry screens with local Maestro. It publishes verification reports and screenshots rather than application releases.
+
+Phase 4 remains in progress until both native jobs pass. Physical-phone and workshop trials remain part of the owner/technician pilot.
 
 ## Current limits and remaining work
 

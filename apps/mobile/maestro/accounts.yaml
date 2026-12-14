@@ -18,10 +18,19 @@ appId: com.dakzo.auto.smoke
 - tapOn:
     id: auth-email
 - inputText: "native-smoke-${PLATFORM}@example.test"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: auth-password
+    direction: DOWN
 - tapOn:
     id: auth-password
 - inputText: "Fictional-native-smoke-password-2026"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: auth-submit
+    direction: DOWN
 - tapOn:
     id: auth-submit
 - extendedWaitUntil:
