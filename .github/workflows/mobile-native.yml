@@ -89,7 +89,9 @@ jobs:
 
   ios:
     name: iPhone simulator build, encrypted storage and native UI
-    runs-on: macos-26
+    # Standard Intel runner; the simulator test is identical. Avoid the
+    # prolonged hosted arm64 acquisition queue encountered during Phase 6.
+    runs-on: macos-26-intel
     timeout-minutes: 50
     env:
       TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55432/dakzo_native

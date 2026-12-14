@@ -102,16 +102,21 @@ appId: com.dakzo.auto.smoke
     direction: DOWN
 - tapOn:
     id: diagnostics-refresh
+# Refresh inserts the full retained result before history. The small Android
+# viewport needs about 15 normal swipes (~40 seconds) to reach the saved row.
+# Keep full visibility and a finite scroll budget; the whole flow has a 420s cap.
 - scrollUntilVisible:
     element:
       id: diagnostics-view-0
     direction: DOWN
+    timeout: 90000
 - tapOn:
     id: diagnostics-view-0
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
     direction: UP
+    timeout: 90000
 - assertVisible:
     id: diagnostics-fixture
 - assertVisible: "TEST FIXTURE · simulated evidence"
@@ -119,6 +124,7 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element: "P0171"
     direction: DOWN
+    timeout: 90000
 - assertVisible: "P0171"
 - takeScreenshot: diagnostics-ecu-faults
 - tapOn:
@@ -129,10 +135,12 @@ appId: com.dakzo.auto.smoke
     element:
       id: nav-diagnostics
     direction: UP
+    timeout: 90000
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
     direction: DOWN
+    timeout: 90000
 - assertVisible: "DONNÉES DE TEST · observations simulées"
 - takeScreenshot: diagnostics-french-result
 - tapOn:
@@ -141,10 +149,12 @@ appId: com.dakzo.auto.smoke
     element:
       id: nav-diagnostics
     direction: UP
+    timeout: 90000
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
     direction: DOWN
+    timeout: 90000
 - assertVisible: "بيانات اختبار · قراءات محاكاة"
 - takeScreenshot: diagnostics-arabic-result
 - tapOn:
@@ -153,6 +163,7 @@ appId: com.dakzo.auto.smoke
     element:
       id: nav-customers
     direction: UP
+    timeout: 90000
 - tapOn:
     id: nav-customers
 - takeScreenshot: customers
