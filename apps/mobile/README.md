@@ -28,18 +28,28 @@ npm ci
 npm run dev --workspace @dakzo/api
 ```
 
-Use the existing local API/database configuration in [local development](../../docs/local-development.md). Configure a phone-reachable HTTPS origin, or a private LAN/loopback HTTP origin in a development build:
+Use the existing local API/database configuration in [local development](../../docs/local-development.md). For normal development on either platform, configure a reachable HTTPS origin with a certificate trusted by the phone or simulator:
 
 ```sh
 EXPO_PUBLIC_API_URL=https://garage.example.com npm run ios --workspace @dakzo/mobile
 EXPO_PUBLIC_API_URL=https://garage.example.com npm run android --workspace @dakzo/mobile
 ```
 
-You can also leave `EXPO_PUBLIC_API_URL` unset and enter the server in the app. A physical phone cannot reach the development computer through the phone’s own `localhost`. Use a reachable HTTPS development endpoint or the development computer’s private LAN address.
+You can also leave `EXPO_PUBLIC_API_URL` unset and enter the server in the app. A physical phone cannot reach the development computer through the phone’s own `localhost`. Use a reachable HTTPS development endpoint for physical-phone work.
 
 These commands require a macOS/Xcode iOS environment or a configured Android SDK/emulator. The repository’s Expo config plugins enable SQLCipher and SecureStore. **Expo Go is not supported.** Before creating any account tables, the app verifies `PRAGMA cipher_version`; ordinary unencrypted SQLite fails closed. Plugin changes require rebuilding the native application.
 
-Production builds accept HTTPS origins only. Native development builds additionally permit explicit localhost and private IP HTTP addresses. The CI fixture uses the separate `com.dakzo.auto.smoke` bundle and the explicit `EXPO_PUBLIC_NATIVE_SMOKE=1` entry; that exception is restricted to `http://127.0.0.1:4100` in its smoke controller.
+### Development network limits
+
+Normal release clients accept HTTPS origins only. In development, the [client origin validator](src/mobile-api.ts) also accepts explicit localhost and private IP HTTP addresses. Passing this validation does not establish that the operating system will allow or route the connection.
+
+| Build | Verified configuration and usage |
+| --- | --- |
+| Android Debug / Debug Optimized | The generated `app/src/debug/AndroidManifest.xml` and `app/src/debugOptimized/AndroidManifest.xml` explicitly replace `android:usesCleartextTraffic` with `true`. These debug overlays take precedence over the normal main manifest's `false` value. With the API listening on the development computer's port 4100, `adb reverse tcp:4100 tcp:4100` routes device `http://127.0.0.1:4100` to that service. |
+| Normal iOS Debug / Release | Both configurations use the generated `Info.plist` with `NSAllowsArbitraryLoads=false` and `NSAllowsLocalNetworking=true`. Installed Expo fetch uses the system `URLSession` and adds no development-only ATS bypass. Use reachable HTTPS; private-LAN HTTP is not a verified cross-version development guarantee. |
+| Isolated native CI fixture | The separate `com.dakzo.auto.smoke` bundle and `EXPO_PUBLIC_NATIVE_SMOKE=1` entry permit only `http://127.0.0.1:4100` in the smoke controller. Android uses the reverse-port route above; iOS targets the runner's simulator loopback. The recorded Android native storage/restart checks exercised this exact HTTP route. Per-platform execution and UI acceptance are tracked in [project status](../../docs/status.md); this fixture result does not certify arbitrary LAN addresses in normal builds. |
+
+Android documents its [manifest merge priority and override rules](https://developer.android.com/studio/build/manage-manifests). Apple's [local networking exception documentation](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking) describes OS-version differences, including changes to IP-address handling in iOS 17. Keep the production transport restrictions unchanged; use the CI smoke flag only with the disposable native acceptance harness.
 
 ## Authentication and device storage
 

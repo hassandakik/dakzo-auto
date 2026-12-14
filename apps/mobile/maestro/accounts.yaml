@@ -17,8 +17,25 @@ appId: com.dakzo.auto.smoke
     id: language-en
 - tapOn:
     id: auth-email
-- inputText: "native-smoke-${PLATFORM}@example.test"
-- hideKeyboard
+# Wait for the first controlled-input update before XCTest's faster text batch.
+- inputText: "n"
+- assertVisible:
+    id: auth-email
+    text: "^n$"
+- inputText: "ative-smoke-${PLATFORM}@example.test"
+- assertVisible:
+    id: auth-email
+    text: "^native-smoke-${PLATFORM}@example\\.test$"
+# Use the app's explicit single-line Done/blur behavior instead of heuristic swipes.
+- pressKey: Enter
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: "^(Return|Done|UIKeyboardLayoutStar.*)$"
+          timeout: 5000
 - scrollUntilVisible:
     element:
       id: auth-password
@@ -26,7 +43,15 @@ appId: com.dakzo.auto.smoke
 - tapOn:
     id: auth-password
 - inputText: "Fictional-native-smoke-password-2026"
-- hideKeyboard
+- pressKey: Enter
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: "^(Return|Done|UIKeyboardLayoutStar.*)$"
+          timeout: 5000
 - scrollUntilVisible:
     element:
       id: auth-submit
@@ -52,8 +77,23 @@ appId: com.dakzo.auto.smoke
     id: add-customers
 - tapOn:
     id: field-displayName
-- inputText: "Native UI customer"
-- hideKeyboard
+- inputText: "N"
+- assertVisible:
+    id: field-displayName
+    text: "^N$"
+- inputText: "ative UI customer"
+- assertVisible:
+    id: field-displayName
+    text: "^Native UI customer$"
+- pressKey: Enter
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: "^(Return|Done|UIKeyboardLayoutStar.*)$"
+          timeout: 5000
 - scrollUntilVisible:
     element:
       id: save-local

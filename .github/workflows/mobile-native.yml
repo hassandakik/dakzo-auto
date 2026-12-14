@@ -11,6 +11,7 @@ on:
       - "package-lock.json"
       - "scripts/mobile-*.ts"
       - ".github/workflows/mobile-native.yml"
+      - "!apps/mobile/**/*.md"
   workflow_dispatch:
 
 permissions:
@@ -25,6 +26,7 @@ env:
   EXPO_PUBLIC_API_URL: http://127.0.0.1:4100
   EXPO_NO_TELEMETRY: "1"
   MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_DISABLE_UPDATE_CHECK: "true"
 
 jobs:
   android:
