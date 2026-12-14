@@ -23,3 +23,16 @@ test('API identifies simulation and provides no real coding endpoint', async (t)
   const writeResponse = await fetch(`${base}/api/v1/coding`, { method: 'POST' });
   assert.equal(writeResponse.status, 404);
 });
+
+test('account routes report an unavailable database without exposing connection details', async (t) => {
+  const server = createApiServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  for (const path of ['/api/v1/auth/session', '/api/v1/garages']) {
+    const response = await fetch(`${base}${path}`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: { code: 'database_unavailable', message: 'Garage accounts need a configured database.' } });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+});

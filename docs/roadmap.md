@@ -1,0 +1,102 @@
+# DAKZO Auto delivery roadmap
+
+![DAKZO Auto phase progress](progress.svg)
+
+**1 of 12 phases complete · 11 remaining.** 1 currently in progress. Updated 2026-12-14.
+
+These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
+
+| Phase | Deliverable | Status |
+|---|---|---|
+| 1 | Application foundation and workshop prototype | Complete |
+| 2 | Garage accounts, roles and database | In progress |
+| 3 | Persistent garage operations | Planned |
+| 4 | Mobile accounts and local records | Planned |
+| 5 | Real diagnostic adapter connection | Planned |
+| 6 | Validated diagnostic engine | Planned |
+| 7 | Diagnostic reports and service history | Planned |
+| 8 | Individually verified coding functions | Planned |
+| 9 | Automatic offline synchronization | Planned |
+| 10 | Owner and technician pilot | Planned |
+| 11 | Internal release and operations | Planned |
+| 12 | Commercial garage onboarding | Planned |
+
+## What remains in each phase
+
+### 1. Application foundation and workshop prototype
+
+Web and mobile starters, three languages, shared calculations, explicit simulation and passing CI.
+
+**Completion gate:** Completed in the initial foundation commit.
+
+### 2. Garage accounts, roles and database
+
+Persistent accounts and sessions, garage membership, permissions, PostgreSQL migrations and tested data isolation.
+
+**Completion gate:** Complete after real PostgreSQL tests, account browser workflows and GitHub CI pass.
+
+### 3. Persistent garage operations
+
+Connect customers, vehicles, appointments, jobs, estimates, invoices, payments and stock to the authenticated database.
+
+**Completion gate:** Verify financial and stock transactions, corrections, permissions and record history.
+
+### 4. Mobile accounts and local records
+
+Signed-in iPhone and Android workflows with structured local storage and offline operation states.
+
+**Completion gate:** Verify native builds, device storage, session handling and local workflows on both platforms.
+
+### 5. Real diagnostic adapter connection
+
+Bluetooth connection, command framing, reconnect handling and adapter identification.
+
+**Completion gate:** Test physical adapters and vehicles on iPhone and Android.
+
+### 6. Validated diagnostic engine
+
+Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.
+
+**Completion gate:** Compare vehicle results with reference tools and record exact supported configurations.
+
+### 7. Diagnostic reports and service history
+
+Shareable reports, attachments, before-and-after results and a complete service timeline.
+
+**Completion gate:** Verify report accuracy, language output, access permissions and retained evidence.
+
+### 8. Individually verified coding functions
+
+Supported coding operations for specific tested vehicle and module configurations.
+
+**Completion gate:** Validate required access, procedure conditions, backups and recovery for each offered function.
+
+### 9. Automatic offline synchronization
+
+Multi-device synchronization, version handling, conflict resolution and retry-safe records.
+
+**Completion gate:** Test interruptions and replay without duplicate payments, stock movements or vehicle commands.
+
+### 10. Owner and technician pilot
+
+Real workshop trials, vehicle checks, accessibility review and feedback fixes.
+
+**Completion gate:** Complete agreed pilot scenarios and resolve material failures.
+
+### 11. Internal release and operations
+
+Release builds, deployment preparation, backup recovery, monitoring and account recovery.
+
+**Completion gate:** Verify operating procedures and receive release authorization before deployment.
+
+### 12. Commercial garage onboarding
+
+Garage subscriptions, onboarding, support processes and a published compatibility catalog.
+
+**Completion gate:** Validate commercial workflows and complete launch review.
+
+## Updating this progress bar
+
+After each phase, update its status and completion evidence in [progress.json](progress.json), set the update date, then run `npm run progress:update`. Commit the JSON, this roadmap and the generated SVG together. `npm run progress:check` verifies that the displayed progress matches the recorded phases.
+
+A phase becomes complete only after its stated validation passes. A planned phase must not be marked in progress before work starts. Public deployment remains outside the current authorization.

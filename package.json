@@ -16,10 +16,18 @@
     "dev:web": "npm run dev --workspace @dakzo/web",
     "dev:api": "npm run dev --workspace @dakzo/api",
     "dev:mobile": "npm run start --workspace @dakzo/mobile",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:scripts",
+    "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
+    "test": "npm run test:scripts && npm run test --workspaces --if-present",
     "build": "npm run build --workspace @dakzo/web",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run progress:check && npm run typecheck && npm test && npm run build",
+    "test:db": "npm run test:db --workspaces --if-present",
+    "configure:local": "node scripts/configure-local.ts",
+    "db:prepare": "node --env-file-if-exists=.env scripts/prepare-database.ts",
+    "db:migrate": "node --env-file-if-exists=.env packages/database/src/cli.ts",
+    "progress:update": "node scripts/update-progress.ts",
+    "progress:check": "node scripts/update-progress.ts --check",
+    "test:scripts": "node --test scripts/test/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

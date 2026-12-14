@@ -2,9 +2,17 @@
 
 Vehicle diagnostics, supported coding and garage management for iPhone, Android and web.
 
+## Delivery progress
+
+![DAKZO Auto delivery progress](docs/progress.svg)
+
+See [the delivery roadmap](docs/roadmap.md) for completed phases, remaining work and completion gates. The bar is updated after each completed phase.
+
 ## Current development stage
 
-This repository contains the initial application foundation and a demonstration workflow. The web prototype uses fictional records and simulated diagnostic data. There is no connection to a real vehicle, production authentication, shared database or cloud synchronization yet.
+This repository contains the application foundation, a demonstration workshop and a PostgreSQL-backed account area. Garage accounts, sessions, memberships and permissions use the API. Workshop jobs, invoices and diagnostic screens still use fictional local records and simulated readings.
+
+Real vehicle communication, persistent business transaction endpoints and automatic cloud synchronization remain later phases.
 
 The mobile workspace is an Expo starter. It needs real iPhone and Android testing and a native Bluetooth integration before it can communicate with an adapter.
 
@@ -22,10 +30,11 @@ The vehicle coverage goal is 2013–2027. Actual support will be recorded by veh
 
 | Workspace | Purpose |
 |---|---|
-| apps/web | Responsive React demonstration of the garage workflow |
+| apps/web | Responsive workshop demonstration and persistent garage accounts |
 | apps/mobile | Expo and React Native starter for iPhone and Android |
-| apps/api | Local development API with a simulated scan and capability metadata |
+| apps/api | Account, session, garage and team API plus diagnostic simulation |
 | packages/core | Shared types, money calculations, stock movements and diagnostic simulator |
+| packages/database | PostgreSQL migrations, tenant isolation and restricted runtime access |
 | docs | Architecture, implementation status and product requirements |
 
 ## Development
@@ -44,9 +53,9 @@ npm run dev:api
 npm run dev:mobile
 ```
 
-The web prototype stores its demonstration records on the current browser. It does not upload customer records or simulate successful cloud synchronization.
+The web prototype stores its demonstration workshop records in the current browser. Its Garage account screen uses the API and PostgreSQL. These two data paths remain separate until persistent garage operations are implemented.
 
-The API binds to localhost by default and has no customer-data endpoints. Its implemented routes are GET /health, GET /api/v1/capabilities and POST /api/v1/demo/scan.
+The API binds to localhost by default. To run real account workflows, follow [local account and database setup](docs/local-development.md). The supplied setup generates local credentials, prepares a restricted database role and preserves existing configuration.
 
 ## Verification
 
@@ -54,10 +63,10 @@ The API binds to localhost by default and has no customer-data endpoints. Its im
 npm run check
 ```
 
-The check command runs TypeScript validation, meaningful domain/API tests and the web production build. GitHub Actions uses the same checks. These checks do not build signed native applications or prove real vehicle compatibility.
+The check command verifies the phase tracker, TypeScript, domain/account tests, saved-data regressions and the web production build. GitHub Actions also runs `npm run test:db` against a temporary PostgreSQL 17 service to test migrations, account persistence, permissions and garage isolation. These checks do not build signed native applications or prove real vehicle compatibility.
 
 ## Planning
 
-See [the product scope](docs/product-scope.md), [architecture](docs/architecture.md) and [implementation status](docs/status.md). The full screen design remains a continuing design task.
+See [the delivery roadmap](docs/roadmap.md), [product scope](docs/product-scope.md), [architecture](docs/architecture.md) and [implementation status](docs/status.md). The full screen design remains a continuing design task.
 
 No production deployment is configured.

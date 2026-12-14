@@ -3,6 +3,7 @@ import type { Locale } from '@dakzo/core';
 const en = {
   dashboard: 'Dashboard', appointments: 'Appointments', vehicles: 'Vehicles', jobs: 'Jobs',
   diagnostics: 'Diagnostics', coding: 'Coding', inventory: 'Parts inventory', invoices: 'Invoices',
+  account: 'Garage account', accountSubtitle: 'Manage your garages, team and access.', accountNotice: 'Garage accounts · Workshop demonstration is separate', accountStorageLabel: 'Server account area', accountLinkHint: 'Sign in and manage access', accountFooter: 'Accounts, garages and team access', backToWorkshop: 'Open workshop demo',
   workspace: 'Workshop', demo: 'Demo data', demoNotice: 'Design prototype · Fictional records and simulated diagnostics',
   localSaved: 'Saved on this device', memoryOnly: 'Temporary session · Device storage unavailable',
   offlineDemo: 'Offline demo', offlineOn: 'Offline demo on', localPrototype: 'Local prototype',
@@ -101,6 +102,7 @@ export type TranslationKey = keyof typeof en;
 const fr: Record<TranslationKey, string> = {
   dashboard: 'Tableau de bord', appointments: 'Rendez-vous', vehicles: 'Véhicules', jobs: 'Interventions',
   diagnostics: 'Diagnostic', coding: 'Codage', inventory: 'Stock de pièces', invoices: 'Factures',
+  account: 'Compte du garage', accountSubtitle: 'Gérez vos garages, votre équipe et les accès.', accountNotice: 'Comptes des garages · Démonstration de l’atelier séparée', accountStorageLabel: 'Espace des comptes serveur', accountLinkHint: 'Connexion et gestion des accès', accountFooter: 'Comptes, garages et accès de l’équipe', backToWorkshop: 'Ouvrir la démo de l’atelier',
   workspace: 'Atelier', demo: 'Données de démonstration', demoNotice: 'Prototype · Données fictives et diagnostics simulés',
   localSaved: 'Enregistré sur cet appareil', memoryOnly: 'Session temporaire · Stockage indisponible',
   offlineDemo: 'Démo hors ligne', offlineOn: 'Démo hors ligne activée', localPrototype: 'Prototype local',
@@ -197,6 +199,7 @@ const fr: Record<TranslationKey, string> = {
 const ar: Record<TranslationKey, string> = {
   dashboard: 'لوحة التحكم', appointments: 'المواعيد', vehicles: 'السيارات', jobs: 'أوامر العمل',
   diagnostics: 'التشخيص', coding: 'البرمجة', inventory: 'مخزون القطع', invoices: 'الفواتير',
+  account: 'حساب الورشة', accountSubtitle: 'إدارة ورشك وفريقك وصلاحيات الوصول.', accountNotice: 'حسابات الورش · تجربة شاشات العمل منفصلة', accountStorageLabel: 'مساحة الحسابات على الخادم', accountLinkHint: 'تسجيل الدخول وإدارة الصلاحيات', accountFooter: 'الحسابات والورش وصلاحيات الفريق', backToWorkshop: 'فتح تجربة الورشة',
   workspace: 'الورشة', demo: 'بيانات تجريبية', demoNotice: 'نموذج تصميم · سجلات وهمية وتشخيص محاكى',
   localSaved: 'محفوظ على هذا الجهاز', memoryOnly: 'جلسة مؤقتة · التخزين غير متاح',
   offlineDemo: 'تجربة دون إنترنت', offlineOn: 'تجربة دون إنترنت مفعّلة', localPrototype: 'نموذج محلي',

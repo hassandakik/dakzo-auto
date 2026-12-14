@@ -1,0 +1,89 @@
+{
+  "updatedOn": "2026-12-14",
+  "phases": [
+    {
+      "id": 1,
+      "title": "Application foundation and workshop prototype",
+      "status": "complete",
+      "deliverable": "Web and mobile starters, three languages, shared calculations, explicit simulation and passing CI.",
+      "completion": "Completed in the initial foundation commit."
+    },
+    {
+      "id": 2,
+      "title": "Garage accounts, roles and database",
+      "status": "in_progress",
+      "deliverable": "Persistent accounts and sessions, garage membership, permissions, PostgreSQL migrations and tested data isolation.",
+      "completion": "Complete after real PostgreSQL tests, account browser workflows and GitHub CI pass."
+    },
+    {
+      "id": 3,
+      "title": "Persistent garage operations",
+      "status": "planned",
+      "deliverable": "Connect customers, vehicles, appointments, jobs, estimates, invoices, payments and stock to the authenticated database.",
+      "completion": "Verify financial and stock transactions, corrections, permissions and record history."
+    },
+    {
+      "id": 4,
+      "title": "Mobile accounts and local records",
+      "status": "planned",
+      "deliverable": "Signed-in iPhone and Android workflows with structured local storage and offline operation states.",
+      "completion": "Verify native builds, device storage, session handling and local workflows on both platforms."
+    },
+    {
+      "id": 5,
+      "title": "Real diagnostic adapter connection",
+      "status": "planned",
+      "deliverable": "Bluetooth connection, command framing, reconnect handling and adapter identification.",
+      "completion": "Test physical adapters and vehicles on iPhone and Android."
+    },
+    {
+      "id": 6,
+      "title": "Validated diagnostic engine",
+      "status": "planned",
+      "deliverable": "Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.",
+      "completion": "Compare vehicle results with reference tools and record exact supported configurations."
+    },
+    {
+      "id": 7,
+      "title": "Diagnostic reports and service history",
+      "status": "planned",
+      "deliverable": "Shareable reports, attachments, before-and-after results and a complete service timeline.",
+      "completion": "Verify report accuracy, language output, access permissions and retained evidence."
+    },
+    {
+      "id": 8,
+      "title": "Individually verified coding functions",
+      "status": "planned",
+      "deliverable": "Supported coding operations for specific tested vehicle and module configurations.",
+      "completion": "Validate required access, procedure conditions, backups and recovery for each offered function."
+    },
+    {
+      "id": 9,
+      "title": "Automatic offline synchronization",
+      "status": "planned",
+      "deliverable": "Multi-device synchronization, version handling, conflict resolution and retry-safe records.",
+      "completion": "Test interruptions and replay without duplicate payments, stock movements or vehicle commands."
+    },
+    {
+      "id": 10,
+      "title": "Owner and technician pilot",
+      "status": "planned",
+      "deliverable": "Real workshop trials, vehicle checks, accessibility review and feedback fixes.",
+      "completion": "Complete agreed pilot scenarios and resolve material failures."
+    },
+    {
+      "id": 11,
+      "title": "Internal release and operations",
+      "status": "planned",
+      "deliverable": "Release builds, deployment preparation, backup recovery, monitoring and account recovery.",
+      "completion": "Verify operating procedures and receive release authorization before deployment."
+    },
+    {
+      "id": 12,
+      "title": "Commercial garage onboarding",
+      "status": "planned",
+      "deliverable": "Garage subscriptions, onboarding, support processes and a published compatibility catalog.",
+      "completion": "Validate commercial workflows and complete launch review."
+    }
+  ]
+}

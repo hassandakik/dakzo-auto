@@ -2,7 +2,7 @@ import { applyStockMovements, calculateInvoiceTotals } from '@dakzo/core';
 import type { DiagnosticScan, InvoiceLine, Payment } from '@dakzo/core';
 import { dictionaries, type TranslationKey } from './i18n.ts';
 
-export type Section = 'dashboard' | 'appointments' | 'vehicles' | 'jobs' | 'diagnostics' | 'coding' | 'inventory' | 'invoices';
+export type Section = 'dashboard' | 'appointments' | 'vehicles' | 'jobs' | 'diagnostics' | 'coding' | 'inventory' | 'invoices' | 'account';
 export type JobStatus = 'inspection' | 'working' | 'ready' | 'closed';
 export type Customer = { id: string; name: string | null; number: string };
 export type Vehicle = { id: string; model: string; year: number; customerId: string };

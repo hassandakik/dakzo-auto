@@ -15,6 +15,8 @@ DAKZO Auto serves an owner and technicians first, with later access for other ga
 
 ## Development sequence
 
+This is the original design and research outline. Implementation is tracked separately in [the delivery roadmap](roadmap.md), which groups these topics into testable delivery phases and is updated after each phase.
+
 1. Product requirements and user journeys.
 2. Vehicle coverage and coding feasibility research.
 3. Screen structure and multilingual visual prototype.
