@@ -126,8 +126,11 @@ export class DiagnosticsController implements DiagnosticsControllerView {
         try { await this.options.mobile.checkpointDiagnostic(final); }
         catch { problem = 'storage_failed'; }
       } else if (begun) {
+        const replacementScope = this.scope;
         try { await this.options.mobile.interruptDiagnostic(task.identity.origin, task.identity.userId, task.identity.garageId, task.capture.id); }
         catch { /* Revoked/deleted account data is never reopened by an old capture. */ }
+        const mobile = this.options.mobile.getState();
+        if (replacementScope && this.current(replacementScope) && mobile.origin === task.identity.origin && mobile.session?.user?.id === task.identity.userId && mobile.selectedGarageId === task.identity.garageId) await this.reload();
       }
       if (this.current(task.scope)) {
         this.publish({ phase: problem ? 'error' : 'idle', activeCapture: null, currentRequest: null, issue: problem ?? final?.issue ?? null, selectedRecordId: task.capture.id });

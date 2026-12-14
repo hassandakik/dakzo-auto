@@ -192,12 +192,12 @@ test('a garage change clears visible evidence and interrupts the original scope 
   assert.equal(controller.getState().records[0]!.capture.outcome, 'interrupted'); assert.equal(adapter.leases, 1);
 });
 
-test('viewer role change stops capture while preserving read-only history', async () => {
+test('viewer role change automatically exposes terminal read-only history after capture stops', async () => {
   const adapter = new FixtureAdapter(); adapter.pauseAt = '03';
   const { controller, bridge } = await fixture(undefined, adapter);
   controller.selectVehicle(vehicleId); const running = controller.capture(); await adapter.entered.promise;
   const session = structuredClone(bridge.state.session!); session.garages[0]!.role = 'viewer'; session.garages[0]!.permissions = ['diagnostics:read'];
-  bridge.publish({ session }); await running; await controller.reload();
+  bridge.publish({ session }); await running;
   assert.equal(controller.getState().readAccess, true); assert.equal(controller.getState().runAccess, false);
   assert.equal(controller.getState().records[0]!.capture.outcome, 'interrupted');
   await assert.rejects(controller.capture(), error => error instanceof MobileApiError && error.code === 'capture_unavailable');

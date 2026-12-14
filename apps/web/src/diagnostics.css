@@ -10,7 +10,7 @@
 .diagnostics-page .workshop-notice p { color: inherit; }
 .diagnostics-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 14px; justify-content: space-between; }
 .diagnostics-toolbar label { display: grid; gap: 8px; font-size: 12px; min-width: 220px; max-width: 550px; flex: 1; }
-.diagnostics-toolbar select { min-height: 44px; width: 100%; }
+.diagnostics-toolbar select { min-height: 44px; width: 100%; padding: 10px 14px; border: 1px solid #d8e4e6; border-radius: 8px; background: white; color: #284c52; font: inherit; }
 .diagnostics-workspace { display: grid; grid-template-columns: minmax(240px, 310px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .diagnostics-list { overflow: hidden; }
 .diagnostics-list > ul, .diagnostics-fault-groups ul, .diagnostics-query-list, .diagnostics-support { list-style: none; padding: 0; margin: 0; }
