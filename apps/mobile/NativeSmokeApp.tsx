@@ -206,6 +206,13 @@ function NativeAcceptance() {
       try { expect(await removed.readAccount() === null, 'native_database_cleanup'); }
       finally { await removed.close(); await stores.forget({ origin, userId: saved.userId }); }
       checks.push('Remote sign-out removes the native credential and clears cached authorization and records');
+      await controller.setLocale('fr');
+      expect(controller.getState().locale === 'fr', 'french_locale_after_signout');
+      expect((await vault.readPreferences()).locale === 'fr', 'french_locale_persistence_after_signout');
+      await controller.setLocale('en');
+      expect(controller.getState().locale === 'en', 'english_locale_after_signout');
+      expect((await vault.readPreferences()).locale === 'en', 'english_locale_persistence_after_signout');
+      checks.push('Native locale selection updates and persists after sign-out');
       await SecureStore.setItemAsync(checkpointKey, JSON.stringify({ stage: 'complete', platform, origin, checks } satisfies CompleteCheckpoint), options);
       await report({ platform, stage: 'complete', status: 'pass', checks });
     };

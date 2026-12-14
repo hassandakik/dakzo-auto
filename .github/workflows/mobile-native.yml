@@ -174,7 +174,24 @@ jobs:
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
           echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
       - name: Build and verify native iPhone application
-        run: node scripts/mobile-smoke-runner.ts ios
+        run: |
+          # Test only the selected simulator architecture while retaining Release.
+          # Expo forwards this Apple-supported override to its xcodebuild child.
+          simulator_config="$RUNNER_TEMP/dakzo-ci-simulator.xcconfig"
+          printf '%s\n' \
+            'ONLY_ACTIVE_ARCH[sdk=iphonesimulator*][config=Release] = YES' \
+            > "$simulator_config"
+          XCODE_XCCONFIG_FILE="$simulator_config" node scripts/mobile-smoke-runner.ts ios
+      - name: Preserve iPhone build logs
+        if: always()
+        timeout-minutes: 2
+        run: |
+          mkdir -p artifacts/native/ios/build
+          for build_log in apps/mobile/.expo/xcodebuild.log apps/mobile/.expo/xcodebuild-error.log; do
+            if [ -f "$build_log" ]; then
+              cp "$build_log" artifacts/native/ios/build/
+            fi
+          done
       - name: Stop isolated PostgreSQL
         if: always()
         timeout-minutes: 2

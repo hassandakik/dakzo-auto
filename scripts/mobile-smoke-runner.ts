@@ -113,6 +113,7 @@ try {
   if (result.status !== 'pass' || !result.serverVerification) throw new Error('Native acceptance did not pass independent server verification.');
   if (!result.checks.includes('Native Bluetooth module bridge responds without requesting radio access')) throw new Error('Native Bluetooth bridge was not verified.');
   if (!result.checks.includes('OS restart restores fixture diagnostic evidence without replaying vehicle commands') || !result.checks.includes('Explicit diagnostic retry stores one shared fixture result without vehicle commands')) throw new Error('Native fixture diagnostics were not verified.');
+  if (!result.checks.includes('Native locale selection updates and persists after sign-out')) throw new Error('Native locale selection after sign-out was not verified.');
   await screenshot('native-storage-pass');
   await command('maestro', ['--device', deviceId!, 'test', '--format', 'junit', '--output', resolve(artifacts, 'native-ui.xml'), '--test-output-dir', resolve(artifacts, 'maestro'), '-e', `PLATFORM=${platform}`, resolve(mobile, 'maestro/accounts.yaml')], { timeout: 420_000 });
   const uiVerification = await server.verifyNativeUi();
