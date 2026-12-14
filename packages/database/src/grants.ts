@@ -1,9 +1,11 @@
 import type { Database } from './database.ts';
 import { applicationTables, quoteRole } from './tables.ts';
+import { lockDatabaseSetup } from './setup-lock.ts';
 
 export async function grantRuntimePrivileges(database: Database, role: string): Promise<void> {
   const target = quoteRole(role);
   await database.transaction(async client => {
+    await lockDatabaseSetup(client);
     const found = await client.query<{ rolsuper: boolean; rolbypassrls: boolean; rolcreaterole: boolean; rolcreatedb: boolean; rolreplication: boolean; has_role_membership: boolean }>(
       'SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication, EXISTS (SELECT 1 FROM pg_auth_members membership WHERE membership.member = r.oid) AS has_role_membership FROM pg_roles r WHERE rolname = $1', [role],
     );
@@ -19,7 +21,9 @@ export async function grantRuntimePrivileges(database: Database, role: string): 
     await client.query(`REVOKE ALL ON TABLE ${tables} FROM ${target}`);
     await client.query(`GRANT SELECT, INSERT, UPDATE ON public.users, public.garages TO ${target}`);
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON public.sessions, public.garage_memberships, public.garage_invitations TO ${target}`);
-    await client.query(`GRANT SELECT, INSERT ON public.audit_events, public.stock_movements, public.payments, public.diagnostic_sessions TO ${target}`);
+    await client.query(`GRANT SELECT, INSERT ON public.audit_events, public.stock_movements, public.payments, public.payment_reversals, public.operation_receipts, public.diagnostic_sessions TO ${target}`);
     await client.query(`GRANT SELECT, INSERT, UPDATE ON public.customers, public.vehicles, public.jobs, public.appointments, public.parts, public.estimates, public.estimate_lines, public.invoices, public.invoice_lines TO ${target}`);
+    await client.query(`GRANT SELECT, INSERT, UPDATE ON public.document_counters TO ${target}`);
+    await client.query(`GRANT DELETE ON public.estimate_lines, public.invoice_lines TO ${target}`);
   });
 }

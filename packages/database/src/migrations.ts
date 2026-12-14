@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import type { Database } from './database.ts';
+import { lockDatabaseSetup } from './setup-lock.ts';
 
 export type Migration = { version: string; name: string; sql: string };
 export type MigrationResult = { applied: string[]; existing: string[] };
@@ -28,7 +29,7 @@ export async function runMigrations(database: Database, supplied?: readonly Migr
     }
   }
   return database.transaction(async client => {
-    await client.query('SELECT pg_advisory_xact_lock(21461, 1)');
+    await lockDatabaseSetup(client);
     await client.query(`
       CREATE TABLE IF NOT EXISTS public.dakzo_schema_migrations (
         version text PRIMARY KEY,

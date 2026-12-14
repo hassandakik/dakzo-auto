@@ -40,4 +40,4 @@ XTOOL is a separate workshop tool. Its exported reports can become job attachmen
 
 ## Public repository data
 
-All application records in this starter are fictional. Private customer records, vehicle identifiers, credentials and commercial account details belong outside source control.
+All bundled demonstration records and test fixtures are fictional. The authenticated workshop starts empty and stores records entered by its authorized users in PostgreSQL. Private customer records, vehicle identifiers, credentials and commercial account details belong outside source control.

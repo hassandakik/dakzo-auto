@@ -150,13 +150,14 @@ describe('garage accounts with a real restricted PostgreSQL connection', { concu
   });
 
   test('duplicate registration rolls back and does not create a second garage', async () => {
-    const before = await admin.query<{ count: number }>('SELECT count(*)::int AS count FROM garages');
+    const attemptedName = `Uncreated fixture garage ${runId}`;
+    const before = await admin.query<{ count: number }>('SELECT count(*)::int AS count FROM garages WHERE id = $1 OR name = $2', [garageId, attemptedName]);
     const duplicate = new ApiClient(base);
-    const result = await duplicate.call('POST', '/api/v1/auth/register', { email: emailFor('owner').toUpperCase(), password, displayName: 'Duplicate fixture', garageName: 'Must not be created' });
+    const result = await duplicate.call('POST', '/api/v1/auth/register', { email: emailFor('owner').toUpperCase(), password, displayName: 'Duplicate fixture', garageName: attemptedName });
     assert.equal(result.response.status, 409);
     assert.equal(result.payload.error?.code, 'email_in_use');
     assert.equal(result.response.headers.get('set-cookie'), null);
-    const after = await admin.query<{ count: number }>('SELECT count(*)::int AS count FROM garages');
+    const after = await admin.query<{ count: number }>('SELECT count(*)::int AS count FROM garages WHERE id = $1 OR name = $2', [garageId, attemptedName]);
     assert.equal(after.rows[0]!.count, before.rows[0]!.count);
   });
 

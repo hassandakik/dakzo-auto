@@ -2,7 +2,7 @@ import type { Locale } from '@dakzo/core';
 
 const en = {
   scopeTitle: 'Garage accounts are connected to the server',
-  scopeBody: 'Account, garage and team changes are saved to the database. The workshop screens still contain local demonstration records.',
+  scopeBody: 'Account, garage and team changes are saved to the database. Open your workshop to manage the selected garage’s records.',
   loading: 'Opening your account…', connected: 'Account service connected',
   unavailableTitle: 'Garage accounts are unavailable',
   unavailableBody: 'Check that the account service and its database are running, then try again. The workshop demonstration remains available.',
@@ -63,7 +63,7 @@ export type AccountTextKey = keyof typeof en;
 
 const fr: Record<AccountTextKey, string> = {
   scopeTitle: 'Les comptes des garages sont connectés au serveur',
-  scopeBody: 'Les comptes, garages et accès sont enregistrés dans la base de données. Les écrans de l’atelier utilisent encore des exemples stockés dans ce navigateur.',
+  scopeBody: 'Les comptes, garages et accès sont enregistrés dans la base de données. Ouvrez votre atelier pour gérer les dossiers du garage sélectionné.',
   loading: 'Ouverture de votre compte…', connected: 'Service des comptes connecté',
   unavailableTitle: 'Les comptes des garages sont indisponibles',
   unavailableBody: 'Vérifiez que le service des comptes et sa base de données sont démarrés, puis réessayez. La démonstration de l’atelier reste disponible.',
@@ -122,7 +122,7 @@ const fr: Record<AccountTextKey, string> = {
 
 const ar: Record<AccountTextKey, string> = {
   scopeTitle: 'حسابات الورش متصلة بالخادم',
-  scopeBody: 'تُحفظ تغييرات الحساب والورشة وصلاحيات الفريق في قاعدة البيانات. لا تزال شاشات العمل تستخدم سجلات تجريبية محفوظة في هذا المتصفح.',
+  scopeBody: 'تُحفظ تغييرات الحساب والورشة وصلاحيات الفريق في قاعدة البيانات. افتح مساحة العمل لإدارة سجلات الورشة المختارة.',
   loading: 'جارٍ فتح حسابك…', connected: 'خدمة الحسابات متصلة',
   unavailableTitle: 'حسابات الورش غير متاحة',
   unavailableBody: 'تحقّق من تشغيل خدمة الحسابات وقاعدة بياناتها ثم أعد المحاولة. تبقى تجربة شاشات الورشة متاحة.',

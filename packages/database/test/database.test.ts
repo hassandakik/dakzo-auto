@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import pg from 'pg';
 import { Database, grantRuntimePrivileges, loadMigrations, runMigrations } from '../src/index.ts';
 
@@ -87,6 +88,78 @@ test('migrations are repeatable and reject changes to already applied SQL', asyn
   const changed = (await loadMigrations()).map(migration => ({ ...migration, sql: `${migration.sql}\n-- unexpected edit` }));
   await assert.rejects(runMigrations(admin, changed), /has changed since it was applied/);
   assert.deepEqual((await runMigrations(admin)).applied, []);
+});
+
+test('concurrent role grants and migrations share the setup lock and retain complete privileges', { timeout: 15000 }, async () => {
+  const roles = [`dakzo_grant_a_${suffix}`, `dakzo_grant_b_${suffix}`];
+  const applications = [...roles, `dakzo_migrate_${suffix}`];
+  const created: string[] = [];
+  const clients = applications.map(application_name => new Database({ connectionString, max: 1, application_name }));
+  const blocker = new pg.Client({ connectionString });
+  let connected = false;
+  let blocked = false;
+  let pending: Promise<PromiseSettledResult<unknown>[]> | undefined;
+  try {
+    for (const target of roles) {
+      await admin.query(`CREATE ROLE "${target}" LOGIN PASSWORD ${pg.escapeLiteral(password)} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION`);
+      created.push(target);
+    }
+    await blocker.connect();
+    connected = true;
+    await blocker.query('BEGIN');
+    await blocker.query('SELECT pg_advisory_xact_lock(21461, 1)');
+    blocked = true;
+    pending = Promise.allSettled([
+      grantRuntimePrivileges(clients[0]!, roles[0]!),
+      grantRuntimePrivileges(clients[1]!, roles[1]!),
+      runMigrations(clients[2]!),
+    ]);
+    const deadline = Date.now() + 5000;
+    let waiting = 0;
+    while (Date.now() < deadline) {
+      const result = await admin.query<{ waiting: number }>(`
+        SELECT count(*)::int AS waiting FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+        WHERE l.locktype = 'advisory' AND l.classid = 21461 AND l.objid = 1
+          AND NOT l.granted AND a.application_name = ANY($1::text[])
+      `, [applications]);
+      waiting = result.rows[0]!.waiting;
+      if (waiting === 3) break;
+      await pause(10);
+    }
+    assert.equal(waiting, 3, 'Both grants and migration must wait before changing shared schema/ACL catalogs');
+    await blocker.query('COMMIT');
+    blocked = false;
+    const results = await pending;
+    for (const result of results) assert.equal(result.status, 'fulfilled', result.status === 'rejected' ? String(result.reason) : undefined);
+    for (const target of roles) {
+      const runtimeUrl: URL = new URL(connectionString);
+      runtimeUrl.username = target;
+      runtimeUrl.password = password;
+      const granted: Database = new Database(runtimeUrl.href);
+      try {
+        await granted.assertRuntimeRole();
+        const privileges = await granted.query<{ can_read: boolean; can_write: boolean; can_change_audit: boolean; can_change_receipt: boolean }>(`
+          SELECT has_table_privilege(current_user, 'public.customers', 'SELECT') AS can_read,
+            has_table_privilege(current_user, 'public.customers', 'UPDATE') AS can_write,
+            has_table_privilege(current_user, 'public.audit_events', 'UPDATE') AS can_change_audit,
+            has_table_privilege(current_user, 'public.operation_receipts', 'DELETE') AS can_change_receipt
+        `);
+        assert.deepEqual(privileges.rows[0], { can_read: true, can_write: true, can_change_audit: false, can_change_receipt: false });
+      } finally { await granted.close(); }
+    }
+  } finally {
+    if (blocked) await blocker.query('ROLLBACK');
+    if (connected) await blocker.end();
+    await pending;
+    await Promise.all(clients.map(client => client.close()));
+    await admin.transaction(async client => {
+      await client.query('SELECT pg_advisory_xact_lock(21461, 1)');
+      for (const target of created) {
+        await client.query(`DROP OWNED BY "${target}"`);
+        await client.query(`DROP ROLE "${target}"`);
+      }
+    });
+  }
 });
 
 test('a failed migration rolls back its schema changes and migration history', async () => {

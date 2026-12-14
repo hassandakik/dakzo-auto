@@ -8,12 +8,12 @@ export const maximumBodyBytes = 16 * 1024;
 export type JsonObject = Record<string, unknown>;
 export type InvitationInput = { garageId: string; token: string };
 
-export async function readJson(request: IncomingMessage): Promise<JsonObject> {
+export async function readJson(request: IncomingMessage, maximumBytes = maximumBodyBytes): Promise<JsonObject> {
   if (request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     request.resume();
     throw new ApiError(415, 'unsupported_media_type', 'Send this request as application/json.');
   }
-  if (Number(request.headers['content-length'] ?? 0) > maximumBodyBytes) {
+  if (Number(request.headers['content-length'] ?? 0) > maximumBytes) {
     request.resume();
     throw new ApiError(413, 'body_too_large', 'The request is too large.');
   }
@@ -36,7 +36,7 @@ export async function readJson(request: IncomingMessage): Promise<JsonObject> {
     };
     const onData = (chunk: Buffer) => {
       length += chunk.length;
-      if (length > maximumBodyBytes) finish(new ApiError(413, 'body_too_large', 'The request is too large.'));
+      if (length > maximumBytes) finish(new ApiError(413, 'body_too_large', 'The request is too large.'));
       else chunks.push(chunk);
     };
     const onEnd = () => finish();

@@ -4,6 +4,7 @@ export const tenantTables = [
   'garage_invitations', 'audit_events', 'customers', 'vehicles', 'jobs',
   'appointments', 'parts', 'stock_movements', 'estimates', 'estimate_lines',
   'invoices', 'invoice_lines', 'payments', 'diagnostic_sessions',
+  'operation_receipts', 'document_counters', 'payment_reversals',
 ] as const;
 
 export const applicationTables = [...identityTables, ...tenantTables] as const;

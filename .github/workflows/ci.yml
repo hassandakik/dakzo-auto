@@ -46,9 +46,9 @@ jobs:
         run: npm run progress:check
       - name: Typecheck workspaces
         run: npm run typecheck
-      - name: Test domain, account logic and web data
+      - name: Test domain, accounts and workshop clients
         run: npm test
-      - name: Test PostgreSQL migrations, accounts and garage isolation
+      - name: Test PostgreSQL, permissions and workshop transactions
         run: npm run test:db
-      - name: Build web prototype
+      - name: Build web application
         run: npm run build

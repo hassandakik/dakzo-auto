@@ -1,6 +1,6 @@
 # Local account and database development
 
-The workshop prototype can run with `npm run dev:web` alone. The Garage account area requires the API and PostgreSQL. Existing demonstration jobs remain in the browser; signing in does not upload or synchronize them.
+The saved garage workshop requires the API and PostgreSQL. The separate fictional demonstration can run with `npm run dev:web` alone. Existing demonstration jobs remain in that demo; signing in does not upload or synchronize them.
 
 ## Requirements
 
@@ -50,7 +50,13 @@ npm run check
 
 This runs the progress consistency check, all workspace and script TypeScript checks, unit tests, saved-data regressions and the web build.
 
-`npm run test:db` additionally requires `TEST_DATABASE_URL` pointing to a dedicated disposable PostgreSQL database through a test administrator with role-creation permission. The database and API suites create restricted roles for their checks and clean their own fixtures. The command fails if the test URL is absent. GitHub Actions provides its own temporary PostgreSQL 17 service and runs this gate automatically.
+`npm run test:db` additionally requires `TEST_DATABASE_URL` pointing to a dedicated disposable PostgreSQL database through a test administrator with role-creation and database-creation permission. The database and API suites create restricted roles for their checks and clean their own fixtures. The migration-upgrade test creates and removes an additional disposable database. The command fails if the test URL is absent. GitHub Actions provides its own temporary PostgreSQL 17 service and runs this gate automatically.
+
+## Upgrading an existing Phase 2 database
+
+Run `npm run db:prepare` with the existing local configuration before starting the updated API. It applies migration `002`, preserves existing accounts and records, continues existing standard document references and updates the restricted application's grants. Migration `001` is unchanged.
+
+The authenticated workshop begins empty until you create its real records. Select a garage, add a customer and vehicle, then use appointments or jobs to start work. Invoices, payments and stock movements save through the API. The separate demo does not supply those records.
 
 ## Team onboarding
 

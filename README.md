@@ -10,9 +10,11 @@ See [the delivery roadmap](docs/roadmap.md) for completed phases, remaining work
 
 ## Current development stage
 
-This repository contains the application foundation, a demonstration workshop and a PostgreSQL-backed account area. Garage accounts, sessions, memberships and permissions use the API. Workshop jobs, invoices and diagnostic screens still use fictional local records and simulated readings.
+The signed-in web workshop uses PostgreSQL for garage accounts, customers, vehicles, appointments, jobs, estimates, invoices, payments and parts stock. Each garage starts empty. Owners and managers can manage financial records; technicians and viewers receive the operational records their roles permit.
 
-Real vehicle communication, persistent business transaction endpoints and automatic cloud synchronization remain later phases.
+Issued invoices preserve their customer, vehicle and line details. Payment and stock corrections retain the original transactions and record linked reversals. Retried changes use operation IDs, and conflicting edits require review before they can overwrite newer values.
+
+An explicit demonstration mode contains separate fictional records and simulated diagnostic readings. Real vehicle communication, native local records and automatic synchronization remain later phases. The saved web workshop needs a working API connection.
 
 The mobile workspace is an Expo starter. It needs real iPhone and Android testing and a native Bluetooth integration before it can communicate with an adapter.
 
@@ -30,10 +32,10 @@ The vehicle coverage goal is 2013–2027. Actual support will be recorded by veh
 
 | Workspace | Purpose |
 |---|---|
-| apps/web | Responsive workshop demonstration and persistent garage accounts |
+| apps/web | Authenticated workshop, garage accounts and separate fictional demonstration |
 | apps/mobile | Expo and React Native starter for iPhone and Android |
-| apps/api | Account, session, garage and team API plus diagnostic simulation |
-| packages/core | Shared types, money calculations, stock movements and diagnostic simulator |
+| apps/api | Account, team and workshop transaction API plus diagnostic simulation |
+| packages/core | Shared workshop contracts, money calculations and diagnostic simulator |
 | packages/database | PostgreSQL migrations, tenant isolation and restricted runtime access |
 | docs | Architecture, implementation status and product requirements |
 
@@ -53,9 +55,9 @@ npm run dev:api
 npm run dev:mobile
 ```
 
-The web prototype stores its demonstration workshop records in the current browser. Its Garage account screen uses the API and PostgreSQL. These two data paths remain separate until persistent garage operations are implemented.
+The normal web application uses the API and PostgreSQL. Use **Explore demonstration** to open the fictional browser-only workspace. Demonstration data is never imported automatically into a signed-in garage.
 
-The API binds to localhost by default. To run real account workflows, follow [local account and database setup](docs/local-development.md). The supplied setup generates local credentials, prepares a restricted database role and preserves existing configuration.
+The API binds to localhost by default. Follow [local account and database setup](docs/local-development.md) to run the saved workshop. The supplied setup generates local credentials, applies migrations, prepares a restricted database role and preserves existing configuration. Run `npm run db:prepare` when upgrading an existing Phase 2 database.
 
 ## Verification
 
@@ -63,10 +65,10 @@ The API binds to localhost by default. To run real account workflows, follow [lo
 npm run check
 ```
 
-The check command verifies the phase tracker, TypeScript, domain/account tests, saved-data regressions and the web production build. GitHub Actions also runs `npm run test:db` against a temporary PostgreSQL 17 service to test migrations, account persistence, permissions and garage isolation. These checks do not build signed native applications or prove real vehicle compatibility.
+The check command verifies the phase tracker, TypeScript, domain/account/workshop client tests, saved-data regressions and the web production build. GitHub Actions also runs `npm run test:db` against a temporary PostgreSQL 17 service to test migration upgrades, account persistence, garage isolation, transaction retries, conflicting edits, concurrent payments and stock, corrections and role boundaries. These checks do not build signed native applications or prove real vehicle compatibility.
 
 ## Planning
 
-See [the delivery roadmap](docs/roadmap.md), [product scope](docs/product-scope.md), [architecture](docs/architecture.md) and [implementation status](docs/status.md). The full screen design remains a continuing design task.
+See [the delivery roadmap](docs/roadmap.md), [product scope](docs/product-scope.md), [architecture](docs/architecture.md), [garage operations](docs/phase-3-garage-operations.md) and [implementation status](docs/status.md). The full screen design remains a continuing design task.
 
 No production deployment is configured.

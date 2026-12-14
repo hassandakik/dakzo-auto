@@ -2,55 +2,58 @@
 
 ## Delivered foundation
 
-- Repository and npm workspace structure
-- Responsive demonstration web application
-- English, Arabic and French interface foundation
+- Repository and npm workspaces, shared types and calculations
+- Responsive web interface in English, French and Arabic, including RTL
 - Expo mobile starter
-- Shared invoice and inventory calculations
-- Explicit diagnostic simulator
-- Development API metadata and simulated scan route
-- Local verification and GitHub Actions workflow
+- Separate fictional workshop demonstration and diagnostic simulator
+- Local verification, GitHub Actions and generated phase progress tracking
 
 ## Phase 2 completed
 
 - PostgreSQL-backed users, sessions, garages and memberships
-- Owner, manager, technician and viewer roles, checked on the server
-- Multiple garages per account, garage settings and team management
-- Single-use, email-bound staff invitations and invited account creation
+- Owner, manager, technician and viewer roles, enforced by the API
+- Multiple garages, garage settings, team management and single-use invitations
 - Session restoration, logout, password hashing and CSRF protection
-- Transactional protection for the last garage owner
-- Garage audit events and restricted database access
-- Ordered, checksummed migrations and tenant isolation on 14 tables
-- English, Arabic and French account screens with responsive RTL support
-- Repeatable local database preparation with separate application credentials
-- A generated phase progress bar, roadmap and CI consistency check
+- Concurrent protection for the last garage owner
+- Garage audit events, ordered migrations and restricted database credentials
+- Repeatable local database preparation
 
-Account and team changes are saved in PostgreSQL. The existing workshop records remain fictional browser data: signing in does not upload those records. The schema includes the upcoming business tables, but their authenticated transaction endpoints are a later phase.
+## Phase 3 implemented
+
+The signed-in workshop now uses persistent garage records. It starts empty; the fictional demonstration is an explicit separate mode and is never imported automatically.
+
+| Workflow | Delivered behavior |
+|---|---|
+| Customers and vehicles | Create, edit, search, archive and restore; retain linked records and history. |
+| Appointments | Schedule, reschedule, cancel and check in with a linked job. Times use the device's local time zone. |
+| Jobs | Assign work, retain concerns and notes, change work status, and explicitly close, cancel or reopen with the required conditions. |
+| Estimates | Draft lines, sent/accepted/declined status, void and one-time invoice conversion. |
+| Invoices | Server-calculated USD totals, immutable issued customer/vehicle/line details, print layout, void and replacement. |
+| Payments | Partial or full payment, no overpayment and full corrections through retained reversals. |
+| Parts and stock | Catalog, minimum quantity, receipts, job issues, on-hand balance and linked movement reversals. |
+| History | Actor, time, action and readable field changes; cursor-based loading of older events and record-specific history. |
+
+Business mutations commit atomically with their history and operation receipt. Identical retries reuse the original result. Changes to the same record use version checks; the interface keeps conflicting form values and offers an explicit review of the latest saved version. Concurrent payments cannot overpay an invoice, and concurrent part issues cannot make stock negative.
+
+Closing a job requires an issued, fully paid invoice and no unfinished non-void invoice. A closed job must be reopened before correcting its invoices, payments or job stock. Invoice charges and physical stock movements are separate, so invoice issuance cannot deduct parts a second time.
+
+Owners and managers can manage estimates, invoices and payments. Technicians and viewers do not receive those records or their financial history. Operational inventory access includes catalog selling prices. Server checks use the user's current membership, including before replaying an earlier operation.
+
+The database has forced garage isolation on 17 tenant tables. Migration 002 upgrades the Phase 2 schema without changing migration 001. Issued documents and original payment/stock records are protected by database constraints, triggers and restricted grants.
 
 ## Verification
 
-The current local checks include 57 unit/domain/client/setup tests and 28 real PostgreSQL integration tests. Database checks use a restricted application login and cover tenant isolation, rollback, cross-garage relationships, invitation replay, session revocation, role changes and concurrent final-owner protection. An idle database connection failure is also tested to ensure the pool recovers without exiting the API process.
+Real-browser acceptance passed 18 checkpoints against PostgreSQL, covering the full customer-to-payment workflow, a complete invoice/payment/stock correction, lost-response payment retry, conflicting edits, record history, technician and viewer boundaries, multiple garages, persistence after reload, invoice printing, English/French/Arabic and API outages. The Arabic layout fit a 390-pixel viewport. Three additional recovery checks verified malformed successful responses, session expiry after a lost response, and recovery by the original owner after another user signs in. No unexpected browser or API errors were observed.
 
-Browser verification against real PostgreSQL passed owner registration, garage switching and renaming, invited technician registration, permission changes and removal, session persistence, logout and login, and an unavailable-account-service fallback. The account interface was checked in English, French and Arabic; the Arabic layout fit a 390-pixel viewport. No unexpected browser or API errors were observed. These development-browser checks do not replace native device testing.
+The final local gates passed: `npm run check` completed all workspace TypeScript checks, 77 setup/domain/API/client tests, the generated-progress check and the production web build. `npm run test:db` passed 59 real PostgreSQL tests (35 HTTP/API and 24 database tests), including migration upgrades and concurrent setup. No tests were skipped. Implementation CI must pass before the Phase 3 tracker is marked complete.
 
-[GitHub CI passed on the Phase 2 implementation](https://github.com/hassandakik/dakzo-auto/actions/runs/49266058881), including TypeScript, the unit and PostgreSQL tests, the generated-progress check and the web build. The implementation commit is `80835f89b2c9c087d635012b3909affb38cc5c98`. See [the roadmap](roadmap.md) for the completed phases and remaining work.
+## Current limits and remaining work
 
-## Work remaining
+- Saved workshop reads and writes need the API. Native local storage is Phase 4; automatic offline synchronization is Phase 9.
+- Amounts are USD integer cents and quantities use whole units. A tax engine, discounts, fractional quantities and payment-provider processing are not part of these workflows.
+- Payments are recorded receipts, not charges initiated with a card or banking provider. Marking an estimate as sent records its status; it does not send an email or message.
+- Workshop snapshots return the complete initial record set. Large-workshop pagination and search optimization remain scaling work; history already has explicit pagination.
+- Real adapter connections, vehicle diagnostics, diagnostic reports and verified coding remain Phases 5–8. The 2013–2027 range remains a coverage goal.
+- Native device testing, workshop pilots, account recovery, email verification, backup recovery, monitoring, deployment and commercial onboarding remain later delivery gates.
 
-- Full screen-design review and complete production workflows
-- Persistent garage operations: customers, vehicles, appointments, jobs and documents
-- Production inventory, payments and financial document lifecycle
-- Signed-in native mobile workflows and device storage
-- Real Bluetooth connection and adapter testing
-- Verified vehicle diagnostics and manufacturer access
-- Any real coding operation
-- Automatic synchronization between devices
-- Real mobile builds and device testing
-- Account recovery, email verification and release operations
-- Public app distribution and subscriptions
-
-The web and mobile development work must not be described as a production diagnostic application. The 2013–2027 range remains a target.
-
-## Deployment
-
-This repository is used for source and CI. No external application deployment is included.
+This is a development application with verified web and database workflows. It is not a released diagnostic tool. The branch remains a draft pull request, with no production deployment configured.

@@ -69,11 +69,14 @@ function parseInvitation(value: unknown): GarageInvitation {
 export class AccountApi {
   private csrfToken: string | undefined;
   private fetcher: typeof fetch;
+  private sessionEpoch = 0;
+  private sessionRead = 0;
+  private authenticationChangeInFlight = false;
   constructor(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)) {
     this.fetcher = fetcher;
   }
 
-  private async request(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<unknown> {
+  async request(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<unknown> {
     const controller = new AbortController();
     const abort = () => controller.abort(signal?.reason);
     signal?.addEventListener('abort', abort, { once: true });
@@ -114,10 +117,25 @@ export class AccountApi {
     this.csrfToken = session.csrfToken;
     return session;
   }
-  async session(signal?: AbortSignal) { return this.acceptSession(await this.request('/auth/session', 'GET', undefined, signal)); }
-  async login(email: string, password: string) { return this.acceptSession(await this.request('/auth/login', 'POST', { email, password })); }
-  async register(input: { email: string; password: string; displayName: string; garageName?: string; locale: Locale; invitation?: { garageId: string; token: string } }) { return this.acceptSession(await this.request('/auth/register', 'POST', input)); }
-  async logout() { await this.request('/auth/logout', 'POST', {}); this.csrfToken = undefined; }
+  async session(signal?: AbortSignal): Promise<AccountSession> {
+    if (this.authenticationChangeInFlight) throw new DOMException('Session read superseded', 'AbortError');
+    const epoch = this.sessionEpoch; const read = ++this.sessionRead;
+    const superseded = () => signal?.aborted || epoch !== this.sessionEpoch || read !== this.sessionRead || this.authenticationChangeInFlight;
+    let value: unknown;
+    try { value = await this.request('/auth/session', 'GET', undefined, signal); }
+    catch (error) { if (superseded()) throw new DOMException('Session read superseded', 'AbortError'); throw error; }
+    if (superseded()) throw new DOMException('Session read superseded', 'AbortError');
+    return this.acceptSession(value);
+  }
+  private async changeAuthentication(path: string, body: unknown): Promise<unknown> {
+    if (this.authenticationChangeInFlight) throw new AccountApiError('request_in_progress');
+    this.authenticationChangeInFlight = true; this.sessionEpoch++; this.sessionRead++;
+    try { return await this.request(path, 'POST', body); }
+    finally { this.authenticationChangeInFlight = false; this.sessionEpoch++; }
+  }
+  async login(email: string, password: string) { return this.acceptSession(await this.changeAuthentication('/auth/login', { email, password })); }
+  async register(input: { email: string; password: string; displayName: string; garageName?: string; locale: Locale; invitation?: { garageId: string; token: string } }) { return this.acceptSession(await this.changeAuthentication('/auth/register', input)); }
+  async logout() { await this.changeAuthentication('/auth/logout', {}); this.csrfToken = undefined; }
   async createGarage(name: string) { return this.request('/garages', 'POST', { name }); }
   async renameGarage(garageId: string, name: string) { return this.request(`/garages/${encodeURIComponent(garageId)}`, 'PATCH', { name }); }
   async members(garageId: string, signal?: AbortSignal) { return parseGarageMembers(await this.request(`/garages/${encodeURIComponent(garageId)}/members`, 'GET', undefined, signal)); }

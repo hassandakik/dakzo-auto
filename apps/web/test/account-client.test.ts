@@ -88,3 +88,60 @@ test('logout clears the in-memory CSRF value only after the server confirms logo
   await api.createGarage('Example');
   assert.equal(headers[3].get('X-CSRF-Token'), null);
 });
+
+const supersededSession = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
+
+test('a delayed session read cannot restore the old session or CSRF after logout', async () => {
+  let resolveRead!: (response: Response) => void; let sessionReads = 0; const headers: Headers[] = [];
+  const delayed = new Promise<Response>(resolve => { resolveRead = resolve; });
+  const api = new AccountApi(async (input, init) => {
+    headers.push(new Headers(init?.headers));
+    if (String(input).endsWith('/auth/session')) return ++sessionReads === 1 ? Response.json(signedIn()) : delayed;
+    return Response.json({ ok: true });
+  });
+  await api.session(); const oldRead = api.session();
+  await api.logout(); resolveRead(Response.json(signedIn()));
+  await assert.rejects(oldRead, supersededSession);
+  await api.createGarage('Example after logout');
+  assert.equal(headers.at(-1)!.get('X-CSRF-Token'), null);
+});
+
+test('a delayed earlier session read cannot replace the user or CSRF established by login', async () => {
+  let resolveRead!: (response: Response) => void; const headers: Headers[] = [];
+  const delayed = new Promise<Response>(resolve => { resolveRead = resolve; });
+  const replacement = signedIn(); replacement.user.id = '41bb3249-9be9-4bcc-bf0d-53dc88874041'; replacement.csrfToken = 'b'.repeat(64);
+  const api = new AccountApi(async (input, init) => {
+    headers.push(new Headers(init?.headers));
+    if (String(input).endsWith('/auth/session')) return delayed;
+    if (String(input).endsWith('/auth/login')) return Response.json(replacement);
+    return Response.json({ ok: true });
+  });
+  const oldRead = api.session();
+  assert.equal((await api.login('replacement@example.invalid', 'Fictional test password only')).user!.id, replacement.user.id);
+  resolveRead(Response.json(signedIn())); await assert.rejects(oldRead, supersededSession);
+  await api.createGarage('Example for replacement account');
+  assert.equal(headers.at(-1)!.get('X-CSRF-Token'), replacement.csrfToken);
+});
+
+test('a superseded session failure is cancelled instead of signing out a newer account', async () => {
+  let resolveRead!: (response: Response) => void;
+  const delayed = new Promise<Response>(resolve => { resolveRead = resolve; });
+  const api = new AccountApi(async input => String(input).endsWith('/auth/session') ? delayed : Response.json(signedIn()));
+  const oldRead = api.session(); await api.login('owner@example.invalid', 'Fictional test password only');
+  resolveRead(Response.json({ error: { code: 'authentication_required' } }, { status: 401 }));
+  await assert.rejects(oldRead, supersededSession);
+});
+
+test('out-of-order membership reads cannot roll back the latest session permissions or CSRF', async () => {
+  let resolveOlder!: (response: Response) => void; let read = 0; const headers: Headers[] = [];
+  const delayed = new Promise<Response>(resolve => { resolveOlder = resolve; });
+  const newer = signedIn(); newer.csrfToken = 'c'.repeat(64); newer.garages[0].role = 'manager';
+  const api = new AccountApi(async (input, init) => {
+    headers.push(new Headers(init?.headers));
+    if (String(input).endsWith('/auth/session')) return ++read === 1 ? delayed : Response.json(newer);
+    return Response.json({ ok: true });
+  });
+  const older = api.session(); assert.equal((await api.session()).garages[0].role, 'manager');
+  resolveOlder(Response.json(signedIn())); await assert.rejects(older, supersededSession);
+  await api.createGarage('Example after refresh'); assert.equal(headers.at(-1)!.get('X-CSRF-Token'), newer.csrfToken);
+});

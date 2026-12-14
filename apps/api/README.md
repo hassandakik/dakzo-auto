@@ -1,6 +1,6 @@
 # DAKZO Auto API
 
-The API now supports persistent garage accounts, sessions, role-based access, team invitations and an audit trail. It also retains the explicit diagnostic simulator from the first phase. Workshop transactions and synchronization are not connected to the web demonstration records yet.
+The API supports persistent garage accounts, sessions, role-based access, team invitations and workshop operations: customers, vehicles, appointments, jobs, estimates, invoices, payments and parts stock. It retains the explicitly separate diagnostic simulator. Automatic offline synchronization and real vehicle commands remain later phases.
 
 ## Local startup
 
@@ -14,7 +14,7 @@ The workspace reads the root `.env` file. Defaults are `API_HOST=127.0.0.1` and 
 
 `DATABASE_URL` must use the restricted application database role. Migrations and role setup use the separate `MIGRATION_DATABASE_URL`. The API refuses an administrative role, a role that can bypass row security, or a schema without the expected tenant protections.
 
-Without `DATABASE_URL`, the health, capability and simulated-scan endpoints remain available. Account routes return HTTP 503 with `database_unavailable`.
+Without `DATABASE_URL`, the health, capability and simulated-scan endpoints remain available. Account and workshop routes return HTTP 503 with `database_unavailable`.
 
 ## Accounts and sessions
 
@@ -32,14 +32,14 @@ The attempt limiter is held in one API process. Shared limits across replicas, v
 
 ## Garage roles
 
-| Role | Permissions represented by this phase |
+| Role | Implemented account and workshop permissions |
 |---|---|
 | Owner | Garage settings, team membership and invitations, operational work and financial work |
 | Manager | Operational and financial work; garage settings and team control remain owner-only |
-| Technician | Read workshop records, update jobs and run diagnostics; no invoice access or team control |
+| Technician | Read workshop records and update job work/notes; no financial documents, lifecycle closure, inventory writes or team control |
 | Viewer | Read workshop records; no writes, invoice access or team control |
 
-The operational and financial permission names define the contract for upcoming transaction endpoints. Those endpoints are not implemented in this phase. Current garage and team routes enforce their applicable permissions on the server.
+Workshop and account endpoints enforce permissions on the server. Owner/manager roles can close, cancel or reopen jobs and change their linked vehicle. Technicians can perform active job work; viewers cannot write. Diagnostic permissions describe the future hardware contract, while the existing scan route remains an explicit simulator.
 
 An account can belong to several garages with a different role in each. Every garage request checks current membership. A garage unknown to the signed-in account returns HTTP 404. A member with an insufficient role receives HTTP 403. Team changes lock the garage row before checking the owner count, so simultaneous requests cannot remove or demote the final owner.
 
@@ -67,7 +67,7 @@ Successful routes return JSON. Errors use `{ "error": { "code": "stable_code", "
 | `POST /api/v1/garages/:id/invitations` | Owner-only `{email,role}`; returns invitation metadata and the raw token once |
 | `GET /api/v1/garages/:id/audit` | Owner-only latest 50 garage audit events |
 
-The signed-in user shape is `{id,email,displayName,locale}`. Each garage summary is `{id,name,currency:"USD",role,permissions}`. Display names allow up to 120 characters, garage names 160, and email addresses 254. JSON bodies are limited to 16 KiB.
+The signed-in user shape is `{id,email,displayName,locale}`. Each garage summary is `{id,name,currency:"USD",role,permissions}`. Display names allow up to 120 characters, garage names 160, and email addresses 254. Account JSON bodies are limited to 16 KiB; workshop command bodies are limited to 128 KiB.
 
 ### Invited staff
 
@@ -76,6 +76,55 @@ An owner creates an invitation and shares its garage ID and token. The system do
 A new user submits registration with `invitation:{garageId,token}` instead of `garageName`. Account creation, membership, invitation acceptance and session creation commit together. An existing user signs in with the invited email and calls the acceptance endpoint. An invitation never changes the role of an account that is already a member.
 
 Unused invitations created by an owner are invalidated if that owner is removed or demoted. Removing a member also invalidates unused invitations addressed to that member. No invitation token is stored in plaintext or written into audit details.
+
+## Persistent workshop contract
+
+Shared response and input types, plus every command body, are defined in [the workshop contract](../../packages/core/src/workshop.ts). All routes below are relative to `/api/v1/garages/:garageId/workshop`.
+
+| Method and route | Behavior |
+|---|---|
+| `GET /` | Coherent garage snapshot of operational records, current permissions, assignee names and recent history |
+| `GET /history` | Up to 100 events, with `nextCursor`; supports `cursor`, `entityType` and `entityId` |
+| `POST /customers`, `/vehicles`, `/parts` | Create records in the selected garage |
+| `PATCH /customers/:id`, `/vehicles/:id`, `/parts/:id` | Edit a record using its current version |
+| `POST /customers/:id/archive`, `/vehicles/:id/archive`, `/parts/:id/archive` | Archive or restore while preserving linked history |
+| `POST /jobs`, `PATCH /jobs/:id` | Create work, assign a current staff member, update notes and apply permitted status changes |
+| `POST /appointments`, `PATCH /appointments/:id` | Schedule, reschedule or cancel a booking |
+| `POST /appointments/:id/check-in` | Atomically check in and create or use its linked job |
+| `POST /stock-movements`, `/stock-movements/:id/reverse` | Receive stock, issue to a job or append an exact correction |
+| `POST /estimates`, `PATCH /estimates/:id` | Create or edit draft estimate lines |
+| `POST /estimates/:id/status`, `/estimates/:id/convert` | Send/accept/decline/void an estimate, or convert an accepted estimate once |
+| `POST /invoices`, `PATCH /invoices/:id` | Create or edit draft invoice lines |
+| `POST /invoices/:id/issue`, `/invoices/:id/void` | Freeze a document and its customer/vehicle snapshots, or retain it as void with a reason |
+| `POST /invoices/:id/payments`, `/payments/:id/reverse` | Append a receipt or a complete payment correction |
+
+The snapshot returns `finance: null` to technicians and viewers. Their history excludes estimates, invoices, payments and payment reversals, including direct history queries. Inventory read access still includes catalog selling prices and their change history because these are operational part details. Assignee records contain staff names and roles without account email addresses. Customer contact details remain operational records within the caller's garage permissions.
+
+Initial workshop lists are complete: no hidden row cap or silent truncation is applied. Archived records carry `archivedAt` and remain available for history. History alone is paginated; its cursor uses the retained event identity so sub-millisecond timestamps do not lose events. Large-workshop server paging is a later scaling task.
+
+### Transactions, retries and editing
+
+Every workshop mutation requires an `operationId` UUID. Retry the identical request with the same ID after an uncertain network response. A successful replay returns the original `{id,entity,version?,replayed:true}` result without writing again. The receipt fingerprint binds the actor, route and sorted request data. A reused ID with different content returns `idempotency_conflict`. Current membership and permission are checked before a receipt can be returned.
+
+Mutable edits and lifecycle commands also require the last-read `version`. Stale versions produce `version_conflict`; they never overwrite a later edit. Immutable payment and stock append/reversal commands use their operation ID instead. Each successful mutation commits its records, document number, audit events and operation receipt together, or rolls them all back.
+
+Mutations take the same garage row lock as membership changes. Snapshots and history take a shared garage lock, so a response cannot mix a newly created vehicle with an older customer list. Invoice, estimate and job references use per-garage counters. Migration 002 seeds existing standard `JOB-`, `EST-` and `INV-` references.
+
+### Financial and stock lifecycle
+
+Amounts are integer USD cents; quantities are positive integers. Each document has 1–50 lines with up to 500 Unicode characters in a description. Totals are calculated by the server and checked in PostgreSQL. The API does not accept a caller-supplied document total.
+
+Estimates begin as editable drafts. Sending freezes their lines; they can then be accepted or declined. An accepted estimate converts to one draft invoice. Issuing an invoice freezes its amount, lines, customer snapshot and vehicle snapshot. Correct an issued document by reversing active payments, voiding it with a reason and creating a replacement. Original documents and receipts remain in history. A void invoice retains its original total but has no outstanding balance.
+
+Payments cannot exceed an issued invoice's current balance. A correction appends a separate full reversal; the original payment remains unchanged. Active-payment sums exclude reversed receipts before conversion to JavaScript numbers, so a long reversal history cannot round the active balance.
+
+Stock movements are independent of billing. A positive receipt has no job; a negative issue must name an active job. A full reversal must be the exact inverse of an unreversed original movement. For a partial correction, reverse the original movement and record the correct quantity as a new movement. Every step checks that available stock stays within zero and the supported safe-integer maximum. Creating, issuing or voiding a financial document does not move physical stock.
+
+Jobs may close only from `ready`, with at least one issued invoice and every nonvoid invoice fully settled. Closed jobs reopen to `ready` with a reason before financial or stock corrections. Cancellation requires a reason, void financial documents and no net parts issued to the job. Cancelled jobs can reopen to `inspection` with a reason. These lifecycle actions require an owner or manager.
+
+Only booked appointments can be edited or checked in. Cancellation is a separate `{operationId,version,status:"cancelled"}` request which retains its booking fields; it still works if the linked job has already closed or cancelled. Checked-in and cancelled appointment records remain in history.
+
+Notes and complaints allow 4,000 Unicode characters and preserve newlines. Appointment service text allows 1,000. Job, document-void and payment-reversal reasons allow 500; stock reasons and payment references allow 160. Appointment timestamps require an actual calendar date and an explicit timezone.
 
 ## Verification
 
@@ -90,7 +139,7 @@ The database suite requires `TEST_DATABASE_URL` to name an explicit disposable P
 npm run test:db --workspace @dakzo/api
 ```
 
-The suite creates a separate restricted runtime login, makes actual HTTP requests, verifies persisted state and removes its generated fixtures and role afterward. It fails when the test database variable is missing. It covers session revocation and expiry, origin/CSRF enforcement, invitation registration and replay, cross-garage access, role changes, final-owner concurrency, request limits and audit contents.
+The suites create separate restricted runtime logins, make actual HTTP requests, verify persisted state and remove their generated fixtures and roles afterward. They fail when the test database variable is missing. Coverage includes account/session controls, tenant and role isolation, concurrent payments and stock issues, idempotent replay, optimistic edits, document immutability, append-only corrections, job lifecycle rules, transaction rollback after a failed operation receipt, snapshot/write locking and complete history pagination.
 
 ## Implementation references
 

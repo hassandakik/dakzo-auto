@@ -14,7 +14,7 @@ npm run migrate --workspace @dakzo/database
 
 The command reads `MIGRATION_DATABASE_URL` and optional `DATABASE_RUNTIME_ROLE` from its environment. It deliberately does not fall back to the application's `DATABASE_URL`. Root development commands can load a local environment file before invoking the command. The CLI reports migration versions without printing credentials.
 
-The package exports `runMigrations(database)` and `grantRuntimePrivileges(database, role)` for local setup and tests. The grant helper removes `PUBLIC` access to application tables and `PUBLIC` schema-creation rights in this dedicated database. It grants the limited role only the required table operations. Audit history, stock movements, payments and diagnostic records have SELECT and INSERT privileges; the runtime role cannot edit, delete or truncate them. Other business records use updates and tombstones instead of runtime hard deletes.
+The package exports `runMigrations(database)` and `grantRuntimePrivileges(database, role)` for local setup and tests. The grant helper removes `PUBLIC` access to application tables and `PUBLIC` schema-creation rights in this dedicated database. It grants the limited role only the required table operations. Audit history, stock movements, payments, payment reversals, operation receipts and diagnostic records have SELECT and INSERT privileges; the runtime role cannot edit, delete or truncate them. Other business records use updates and tombstones instead of runtime hard deletes. Draft document lines are the one business exception: they can be replaced, while database triggers prevent changes once their document leaves draft.
 
 ## Garage isolation
 
@@ -36,7 +36,7 @@ Each call uses a single checked-out connection and transaction. The garage ident
 
 An idle connection that PostgreSQL closes is removed from the pool without becoming an uncaught process error. A later query opens a replacement connection. Callers can pass `onIdleError` in `DatabaseOptions` to record a sanitized error name or code; the callback is not passed to the PostgreSQL driver and must not log connection objects or credentials. Errors from active queries still reject their promises for the API to handle.
 
-Fourteen tenant tables have both `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`. Their policies require `garage_id` to match the current transaction's scope for reads and writes. Without a scope, tenant reads return no records and writes are rejected. Composite foreign keys prevent cross-garage references. Linked appointments and diagnostic sessions must also reference the same vehicle as their job.
+Seventeen tenant tables have both `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`. Their policies require `garage_id` to match the current transaction's scope for reads and writes. Without a scope, tenant reads return no records and writes are rejected. Composite foreign keys prevent cross-garage references. Linked appointments and diagnostic sessions must also reference the same vehicle as their job. A converted invoice retains its estimate's garage and job.
 
 `assertRuntimeRole()` rejects an administrative, replication-enabled or RLS-bypassing login, a role that can create schemas, a role that owns application tables, role memberships, and a connection already switched to a different role. It also checks that every registered tenant table exists and has forced row security enabled. Application startup must call this check before serving authenticated routes.
 
@@ -53,8 +53,10 @@ Invitations remain protected by tenant RLS. Invitation links carry the garage ID
 | `garage_invitations`, `audit_events` | Garage-scoped onboarding and append-only activity history |
 | `customers`, `vehicles`, `jobs`, `appointments` | Versioned workshop records and their relationships |
 | `parts`, `stock_movements` | Parts catalogue and append-only quantity changes |
-| `estimates`, `estimate_lines` | Estimate structure for the garage-workflow phase |
-| `invoices`, `invoice_lines`, `payments` | USD document snapshots and append-only payments |
+| `estimates`, `estimate_lines` | Draft, sent, accepted, declined and void estimates |
+| `invoices`, `invoice_lines`, `payments`, `payment_reversals` | Frozen USD document snapshots and retained payment corrections |
+| `document_counters` | Transactional numbering for jobs, estimates and invoices |
+| `operation_receipts` | Immutable operation identifiers, request hashes and committed responses |
 | `diagnostic_sessions` | Vehicle/job-linked records retaining source, capture time and schema version |
 
 Amounts are integer USD cents with JavaScript-safe bounds. PostgreSQL `bigint` results remain strings in the default driver configuration; callers must validate them before converting to JavaScript numbers. Quantities are whole numbers. Stored line products cannot exceed the safe-integer bound. Stock and payment idempotency keys are unique within a garage.
@@ -63,11 +65,27 @@ Mutable business records have an incrementing revision and update timestamp. The
 
 The vehicle year constraint permits a broad data-storage range. It does not claim diagnostic or coding support outside or within the product's 2013–2027 coverage target. Likewise, a diagnostic `source` field preserves evidence origin; it does not establish adapter or vehicle compatibility.
 
-This phase supplies the business tables, constraints and isolation boundaries. Full invoice issuance, totals reconciliation, refunds, stock availability rules, estimate approval, customer history screens and offline synchronization require the next workflow phases. API write paths must coordinate related records in transactions before those operations are offered.
+## Financial and stock boundaries
+
+Migration `002` supplies the storage guards for real garage operations. New estimates and invoices begin as drafts. Sending an estimate or issuing an invoice requires nonempty lines whose exact sum equals the stored total. Issuance also requires a posting timestamp and customer and vehicle snapshots. The issued amount, snapshots, identity and all final document lines remain immutable. An invoice may be voided with a reason and timestamp only after its active payments have been reversed. Sent estimates retain their lines and amount through acceptance, decline or void. An accepted estimate can supply one invoice for the same job.
+
+Payments are positive amounts against issued invoices. A row lock on the invoice serializes payment bounds even if two database connections attempt to overpay it at once. Full payment corrections append a `payment_reversals` row whose amount must match its original payment. Each original payment can be reversed once; neither entry is deleted. A correction to a closed or cancelled job requires reopening the job first. These corrections are an internal record workflow; partial refunds, tax treatment and a broader accounting ledger are not supplied by this package.
+
+Stock receipts have no job. Stock issues reference an active job. A row lock on the part prevents concurrent issues from taking its balance below zero or a receipt from exceeding the supported integer quantity. A correction appends the exact inverse of an original movement, retaining its part and job, and can be recorded only once. A reversal cannot itself be reversed. Invoice issuance and payment changes never move stock; the API records physical stock work separately.
+
+`document_counters.next_value` stores the **last allocated number**. Allocation inserts `1` for a new counter or atomically increments and returns the existing value. The migration initializes counters from existing numeric `JOB-`, `EST-` and `INV-` references without changing those documents. The API holds the garage row lock across allocation and the document write, so a failed transaction also rolls back its allocated number.
+
+The API uses `operation_receipts` within the same business transaction to distinguish a retried command from a different payload reusing its operation ID. Database uniqueness provides one receipt per operation within a garage. The API must check fresh membership and permissions before reading or replaying a receipt and must compare its request hash. Database scope is not an authentication substitute.
+
+The document triggers use normal invoker privileges and schema-qualified tables. A narrow line-deletion exception permits an administrator's complete garage cleanup when its garage row is already absent during a foreign-key cascade. The runtime has no garage DELETE privilege, and ordinary document-line deletes remain limited to drafts.
+
+The API still owns workflow validation, optimistic version checks, user permissions, record history and the complete transaction. Automatic offline synchronization remains a later phase.
 
 ## Migration integrity
 
-SQL files have increasing three-digit versions. The runner takes a transaction-level advisory lock, applies pending files and records SHA-256 checksums in `dakzo_schema_migrations`. It rejects changed, renamed, missing or out-of-order applied migrations. Failed SQL rolls back both schema changes and migration-history writes. Add a new migration instead of editing a file that has already been applied to a persistent database.
+SQL files have increasing three-digit versions. The runner takes a transaction-level advisory lock, applies pending files and records SHA-256 checksums in `dakzo_schema_migrations`. The runtime-grant helper takes the same setup lock before touching PostgreSQL schema or table access controls. This serializes concurrent setup processes and prevents conflicting catalog updates when different runtime roles are prepared at once. It does not serialize ordinary business requests across garages.
+
+The runner rejects changed, renamed, missing or out-of-order applied migrations. Failed SQL rolls back both schema changes and migration-history writes. Add a new migration instead of editing a file that has already been applied to a persistent database.
 
 ## Real PostgreSQL verification
 
@@ -75,9 +93,9 @@ SQL files have increasing three-digit versions. The runner takes a transaction-l
 npm run test:db --workspace @dakzo/database
 ```
 
-This command requires an explicit `TEST_DATABASE_URL` for a disposable PostgreSQL database and an administrator test account. It fails if the URL is absent; database coverage is never silently skipped. The suite creates a unique restricted login, opens real connections under that login, seeds only fictional records, and removes its own records and role. It leaves the migration schema in the disposable database so other serialized integration suites can reuse it.
+This command requires an explicit `TEST_DATABASE_URL` for a disposable PostgreSQL database and an administrator test account with role- and database-creation permission. It fails if the URL is absent; database coverage is never silently skipped. The suite creates unique restricted logins, opens real connections under those logins, seeds only fictional records, and removes its own records and roles. One upgrade test creates and removes a separate disposable database to verify that migration `002` preserves version-`001` records and continues their numbering. The suite leaves the main migration schema in the supplied disposable database so other serialized integration suites can reuse it.
 
-Tests cover migration repetition and checksum protection, failed-migration rollback, role privilege checks, RLS isolation, missing scope, foreign-key boundaries, scope reset on a pooled connection, idle-connection loss and reconnect, transactional rollback, audit immutability, money constraints and revision updates.
+Tests cover migration repetition and checksum protection, existing-record upgrades, concurrent migration/grant setup, failed-migration rollback, role privilege checks, RLS isolation, missing scope, foreign-key boundaries, scope reset on a pooled connection, idle-connection loss and reconnect, transactional rollback, audit immutability, money constraints and revision updates. Workflow cases verify immutable posted documents, exact reversals, retained originals, estimate conversion, receipt isolation, counter allocation, closed-job corrections, and concurrent payment and stock bounds.
 
 ## References
 

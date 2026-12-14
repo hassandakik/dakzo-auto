@@ -47,8 +47,10 @@ function MemberCard({ member, currentUserId, owners, busy, locale, t, onRole, on
   </article>;
 }
 
-export default function AccountPage({ locale }: { locale: Locale }) {
-  const [api] = useState(() => new AccountApi());
+export default function AccountPage({ locale, api: providedApi, onSessionChange, onOpenWorkshop }: { locale: Locale; api?: AccountApi; onSessionChange?: (session: AccountSession) => void; onOpenWorkshop?: (garageId?: string) => void }) {
+  const [api] = useState(() => providedApi ?? new AccountApi());
+  const sessionCallback = useRef(onSessionChange);
+  sessionCallback.current = onSessionChange;
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [session, setSession] = useState<AccountSession | null>(null);
   const [selectedId, setSelectedId] = useState('');
@@ -67,17 +69,21 @@ export default function AccountPage({ locale }: { locale: Locale }) {
 
   const receiveSession = (next: AccountSession, preferredGarage?: string) => {
     setSession(next);
+    sessionCallback.current?.(next);
     setStatus('ready');
     setSelectedId(current => next.garages.some(item => item.id === preferredGarage) ? preferredGarage! : next.garages.some(item => item.id === current) ? current : next.garages[0]?.id ?? '');
     if (!next.user) { setInvitation(null); setMembers(null); }
     if (!next.registrationEnabled) setMode(current => current === 'register' ? 'login' : current);
   };
   const failure = (error: unknown, changeSaved = false) => {
+    if (isAborted(error)) return;
     const code = error instanceof AccountApiError ? error.code : 'request_failed';
     setNotice({ key: changeSaved ? 'savedRefreshFailed' : accountErrorKey(code), error: true });
     if (changeSaved || connectionErrors.has(code)) setStatus('unavailable');
     if (error instanceof AccountApiError && error.status === 401) {
-      setSession(current => current ? { ...current, user: null, garages: [], csrfToken: undefined } : null);
+      const signedOut: AccountSession = { user: null, garages: [], registrationEnabled: session?.registrationEnabled ?? false };
+      setSession(signedOut);
+      sessionCallback.current?.(signedOut);
       setInvitation(null);
       setMembers(null);
     }
@@ -88,7 +94,7 @@ export default function AccountPage({ locale }: { locale: Locale }) {
     void api.session(controller.signal).then(next => {
       if (!controller.signal.aborted) receiveSession(next);
     }).catch(error => {
-      if (!controller.signal.aborted) { failure(error); setStatus('unavailable'); }
+      if (!controller.signal.aborted && !isAborted(error)) { failure(error); setStatus('unavailable'); }
     });
     return () => controller.abort();
   }, [api]);
@@ -119,7 +125,7 @@ export default function AccountPage({ locale }: { locale: Locale }) {
       receiveSession(await api.session());
       setTeamVersion(value => value + 1);
       setNotice({ key: 'accountRefreshed' });
-    } catch (error) { failure(error); setStatus('unavailable'); }
+    } catch (error) { if (!isAborted(error)) { failure(error); setStatus('unavailable'); } }
     finally { actionInFlight.current = false; setBusy(null); }
   };
 
@@ -204,7 +210,7 @@ export default function AccountPage({ locale }: { locale: Locale }) {
   const user = session.user;
   return <div className="account-page" aria-busy={busy !== null}>
     {notification}
-    <section className="panel account-profile"><div className="account-profile-identity"><div className="account-profile-avatar" aria-hidden="true">{Array.from(user.displayName)[0]?.toLocaleUpperCase(locale)}</div><div><small>{t('signedInAs')}</small><h2 dir="auto">{user.displayName}</h2><span className="account-email" dir="ltr">{user.email}</span></div></div><div className="account-profile-actions"><span className="badge ready">{t('connected')}</span><div className="account-actions"><button className="button secondary small" disabled={busy !== null} onClick={() => void refresh()}>{t('refresh')}</button><button className="button secondary small" disabled={busy !== null} onClick={() => { void perform('logout', () => api.logout(), 'loggedOut'); }}>{t('signOut')}</button></div></div></section>
+    <section className="panel account-profile"><div className="account-profile-identity"><div className="account-profile-avatar" aria-hidden="true">{Array.from(user.displayName)[0]?.toLocaleUpperCase(locale)}</div><div><small>{t('signedInAs')}</small><h2 dir="auto">{user.displayName}</h2><span className="account-email" dir="ltr">{user.email}</span></div></div><div className="account-profile-actions">{onOpenWorkshop && garage && <button className="button primary small" type="button" disabled={busy !== null} onClick={() => onOpenWorkshop(garage.id)}>{locale === 'ar' ? 'فتح الورشة' : locale === 'fr' ? 'Ouvrir le garage' : 'Open workshop'}</button>}<span className="badge ready">{t('connected')}</span><div className="account-actions"><button className="button secondary small" disabled={busy !== null} onClick={() => void refresh()}>{t('refresh')}</button><button className="button secondary small" disabled={busy !== null} onClick={() => { void perform('logout', () => api.logout(), 'loggedOut'); }}>{t('signOut')}</button></div></div></section>
     {scope}
     <div className="account-workspace-heading"><label><span>{t('selectedGarage')}</span><select value={garage?.id ?? ''} disabled={busy !== null || !session.garages.length} onChange={event => { setSelectedId(event.currentTarget.value); setNotice(null); setInvitation(null); }} aria-label={t('selectedGarage')}>
       {!session.garages.length && <option value="">—</option>}{session.garages.map(item => <option key={item.id} value={item.id}>{item.name} · {t(item.role)}</option>)}

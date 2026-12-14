@@ -9,6 +9,8 @@ import { AuthRateLimiter } from './rate-limit.ts';
 import type { RateLimitOptions } from './rate-limit.ts';
 import { expiredSessionCookie, hasSessionCookie, normalizeAllowedOrigins, readSessionCookie, sessionCookie, validateCsrf, validateOrigin } from './security.ts';
 import { allowFields, emailField, invitationField, localeField, readJson, roleField, textField, uuidField } from './validation.ts';
+import { WorkshopService } from './workshop.ts';
+import { workshopRoute } from './workshop-routes.ts';
 
 export type ApiOptions = {
   database?: Database;
@@ -24,6 +26,7 @@ export function createApiServer(options: ApiOptions = {}) {
   const origins = normalizeAllowedOrigins(options.allowedOrigins ?? ['http://localhost:5173', 'http://127.0.0.1:5173'], options.secureCookies ?? false);
   const secureCookies = options.secureCookies ?? false;
   const service = options.database ? new AccountService(options.database, options) : null;
+  const workshop = options.database ? new WorkshopService(options.database, options) : null;
   const ready = options.database ? options.database.assertRuntimeRole().then(() => true, () => false) : Promise.resolve(false);
   const limiter = new AuthRateLimiter(options.rateLimit);
 
@@ -63,6 +66,7 @@ export function createApiServer(options: ApiOptions = {}) {
           service: 'dakzo-auto-api', version: '0.1.0', mode: 'development',
           realVehicleCommands: false, synchronizationImplemented: false,
           accountsConfigured: !!service,
+          workshopConfigured: !!workshop,
         });
         return;
       }
@@ -70,7 +74,7 @@ export function createApiServer(options: ApiOptions = {}) {
         send(200, {
           source: 'development-catalog', supportedLocales: ['en', 'ar', 'fr'], currency: 'USD',
           vehicleYearTarget: { from: 2013, to: 2027 }, verifiedVehicleConfigurations: [],
-          realVehicleCommands: false, available: ['simulated-diagnostics'],
+          realVehicleCommands: false, available: ['simulated-diagnostics', ...(workshop ? ['persistent-garage-operations'] : [])],
           accountsConfigured: !!service,
           planned: ['bluetooth-connection', 'vehicle-diagnostics', 'verified-coding', 'garage-synchronization'],
         });
@@ -128,6 +132,10 @@ export function createApiServer(options: ApiOptions = {}) {
       }
 
       const session = await requireSession(accounts, method !== 'GET');
+      if (workshop && path.includes('/workshop')) {
+        const handled = await workshopRoute(workshop, session.user.id, request);
+        if (handled) { send(handled.status, handled.data); return; }
+      }
       if (method === 'POST' && path === '/api/v1/auth/logout') {
         await accounts.logout(session);
         response.setHeader('Set-Cookie', expiredSessionCookie(secureCookies));
