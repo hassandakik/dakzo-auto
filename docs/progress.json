@@ -32,7 +32,7 @@
     {
       "id": 5,
       "title": "Real diagnostic adapter connection",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Bluetooth connection, command framing, reconnect handling and adapter identification.",
       "completion": "Test physical adapters and vehicles on iPhone and Android."
     },

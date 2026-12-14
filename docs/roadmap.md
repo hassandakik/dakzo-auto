@@ -2,7 +2,7 @@
 
 ![DAKZO Auto phase progress](progress.svg)
 
-**4 of 12 phases complete · 8 remaining.** 0 currently in progress. Updated 2026-12-14.
+**4 of 12 phases complete · 8 remaining.** 1 currently in progress. Updated 2026-12-14.
 
 These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
 
@@ -12,7 +12,7 @@ These delivery phases group the original research and design topics in [the prod
 | 2 | Garage accounts, roles and database | Complete |
 | 3 | Persistent garage operations | Complete |
 | 4 | Mobile accounts and local records | Complete |
-| 5 | Real diagnostic adapter connection | Planned |
+| 5 | Real diagnostic adapter connection | In progress |
 | 6 | Validated diagnostic engine | Planned |
 | 7 | Diagnostic reports and service history | Planned |
 | 8 | Individually verified coding functions | Planned |

@@ -101,11 +101,12 @@ try {
   }
   const result = await waitResult(server.resultPath, 'complete');
   if (result.status !== 'pass' || !result.serverVerification) throw new Error('Native acceptance did not pass independent server verification.');
+  if (!result.checks.includes('Native Bluetooth module bridge responds without requesting radio access')) throw new Error('Native Bluetooth bridge was not verified.');
   await screenshot('native-storage-pass');
   await command('maestro', ['--device', deviceId!, 'test', '--format', 'junit', '--output', resolve(artifacts, 'native-ui.xml'), '--test-output-dir', resolve(artifacts, 'maestro'), '-e', `PLATFORM=${platform}`, resolve(mobile, 'maestro/accounts.yaml')], { timeout: 300_000 });
   const uiVerification = await server.verifyNativeUi();
   await screenshot('native-ui-pass');
-  await writeFile(resolve(artifacts, 'acceptance.json'), JSON.stringify({ platform, nativeBuild: 'release-test-application', processRestart: true, nativeStorage: 'passed', serverVerification: result.serverVerification, ui: 'passed', uiVerification }, null, 2) + '\n');
+  await writeFile(resolve(artifacts, 'acceptance.json'), JSON.stringify({ platform, nativeBuild: 'release-test-application', processRestart: true, nativeStorage: 'passed', nativeBleBridge: 'passed', physicalAdapter: 'not_tested', serverVerification: result.serverVerification, ui: 'passed', uiVerification }, null, 2) + '\n');
   console.log(`Native ${platform} acceptance passed with a real process restart and independent PostgreSQL verification.`);
 } catch (error) {
   await screenshot('failure').catch(() => undefined);

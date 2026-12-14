@@ -64,8 +64,23 @@ appId: com.dakzo.auto.smoke
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: nav-customers
+      id: nav-adapter
     direction: DOWN
+- tapOn:
+    id: nav-adapter
+- scrollUntilVisible:
+    element:
+      id: adapter-screen
+    direction: DOWN
+- assertVisible:
+    id: adapter-screen
+- takeScreenshot: adapter-connection-idle
+# Do not request a real radio scan in simulator acceptance. The native bridge
+# probe runs in the fixture; physical pairing remains a separate evidence gate.
+- scrollUntilVisible:
+    element:
+      id: nav-customers
+    direction: UP
 - tapOn:
     id: nav-customers
 - takeScreenshot: customers

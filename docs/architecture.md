@@ -69,10 +69,18 @@ Financial documents, payments, stock and available history are cached for role-f
 
 ## Native vehicle integration
 
-Real Bluetooth integration will need a native development build, adapter command framing, response parsing, supported-parameter discovery and connection recovery. Physical devices and vehicles are required to validate it.
+Phase 5 implements a foreground-only OBDLink CX connection through the lazily loaded native BLE Manager module. A platform-independent driver owns explicit permissions, discovery, GATT service checks, bounded Device Information reads, notifications and acknowledged writes. The controller owns the account/garage scope, known session lease and manual connection state. The serial channel owns command serialization, prompt framing and strict adapter identification.
+
+The connection profile uses a closed adapter-only command set. Data is sent in acknowledged chunks of at most 20 bytes, with at most eight pending commands and a 16 KiB response ceiling. A write acknowledgement does not establish command completion; the response prompt must also arrive. An ambiguous timeout, malformed input, cancellation or lost link invalidates that channel and clears its queue. A fresh explicit connection performs a fresh handshake.
+
+The native link closes when the app backgrounds or its authorization scope changes. Cleanup failures block replacement connections; late completions are drained and closed without restoring readiness. Session expiry has a monotonic deadline, and an elapsed grant cannot reopen through republished offline state after clock rollback. No command is persisted in the workshop draft/synchronization store.
+
+The CX profile remains pending physical qualification because the adapter has not been purchased. Native build/bridge checks demonstrate software integration only. Physical iPhone/Android pairing, adapter sleep/wake and vehicle-powered reconnection must satisfy [the hardware acceptance checklist](phase-5-hardware-validation.md). Supported diagnostic-parameter discovery and actual vehicle results belong to Phase 6.
 
 References
 
 - [Expo monorepos](https://docs.expo.dev/guides/monorepos/)
 - [OBDLink CX developer documentation](https://support.obdlink.com/support/solutions/articles/43000746707-obdlink-cx-adapter-notes)
+- [OBDLink programming reference](https://www.scantool.net/scantool/downloads/682/obdlink_frpm_f.pdf)
+- [BLE Manager native module](https://github.com/innoveit/react-native-ble-manager)
 - [Standard and enhanced diagnostic scope](https://support.obdlink.com/support/solutions/articles/43000713278)

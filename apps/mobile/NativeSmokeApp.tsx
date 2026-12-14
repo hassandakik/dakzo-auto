@@ -7,6 +7,7 @@ import App from './App';
 import { MobileApi, normalizeServerOrigin, type MobileFetch } from './src/mobile-api.ts';
 import { MobileApiError, failureCode } from './src/errors.ts';
 import { createNativeController, NativeStoreFactory, NativeVault, nativeFetch, verifyNativeVaultAndCipher } from './src/native-runtime.ts';
+import { verifyNativeBleModule } from './src/adapter/native-ble.ts';
 
 type Checkpoint = { stage: 'restart-ready'; platform: string; origin: string; garageId: string; userId: string; customerDraftId: string; vehicleDraftId: string; jobDraftId: string; operationId: string; preparedBody: string; checks: string[] };
 type CompleteCheckpoint = { stage: 'complete'; platform: string; origin: string; checks: string[] };
@@ -75,6 +76,9 @@ function NativeAcceptance() {
       }
       const vault = new NativeVault();
       if (!saved) {
+        // This proves the real compiled BLE bridge can be invoked. Emulators do
+        // not establish pairing, radio transport or physical-adapter support.
+        checks.push(...await verifyNativeBleModule());
         checks.push(...await verifyNativeVaultAndCipher());
         await controller.start();
         expect(controller.getState().origin === origin, 'controller_origin');

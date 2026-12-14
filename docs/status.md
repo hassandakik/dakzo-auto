@@ -82,13 +82,31 @@ The native acceptance builds a separate test application with fictional records 
 
 Both native jobs passed on the same implementation commit. Phase 4 is complete, bringing the roadmap to **4 of 12 phases complete, with 8 remaining**. Physical-phone and workshop trials remain part of the owner/technician pilot. Verification reports and fictional screenshots are attached to the native CI run with seven-day retention; this document preserves the results and implementation identity.
 
+## Phase 5 software implemented; physical acceptance pending
+
+The native application now has an OBDLink CX connection screen in English, French and Arabic. Discovery starts only after an explicit action and the required phone permissions. The app lists nearby candidates, connects to a selected adapter, checks the documented services and reported identity, and displays **Adapter ready** after the identification exchange succeeds. Internet/account status and the Bluetooth connection have separate indicators.
+
+The driver uses acknowledged writes, bounded operations and a serialized adapter-only command channel. Manual reconnect creates a fresh connection. Timeout, malformed data, cancellation, radio loss, backgrounding, sign-out, account/garage changes and elapsed authorization remove readiness and clean up the connection. Failed native cleanup prevents another connection until the application restarts. The elapsed permission deadline cannot be extended by moving the phone clock backward or republishing an expired offline grant.
+
+Only connection setup and adapter identification are implemented here. Vehicle readings, fault requests and their interpretation belong to Phase 6. Verified coding belongs to Phase 8. A reported CX identity is not cryptographic proof that an adapter is genuine.
+
+### Phase 5 verification checkpoint
+
+- Final local `npm run check` passed all workspace/script TypeScript checks, the generated tracker check, **211 tests** and the production web build. Counts: 4 setup, 16 API, 132 mobile, 28 web clients and 31 shared domain tests. No tests were skipped.
+- The 86 new mobile tests comprise 35 protocol, 23 native-driver contract, 21 controller/access and 7 connection UI tests. They include cancellation and late results, stalled cleanup, a resolved Android disconnect with a native failure status, monotonic expiry, unsupported identity and command framing without automatic replay.
+- `npm run test:db` passed **74 real PostgreSQL 17 tests**: 49 HTTP/API and 25 database tests, with no skipped tests.
+- Android and iOS Metro/Hermes exports, native prebuilds, dependency autolinking and BLE code generation passed locally. Native Android/iPhone compilation and runtime acceptance are being run on GitHub; their results will be recorded here before the software checkpoint is closed.
+- Native acceptance now requires a call through the real BLE module bridge and visits the adapter connection screen, alongside the existing storage/account/restart and customer workflow checks. Emulator/simulator results explicitly record physical adapter testing as **not tested**.
+
+The user confirmed on 14 December 2026 that an adapter has not been purchased. The [physical verification checklist](phase-5-hardware-validation.md) remains unexecuted. Phase 5 therefore remains **in progress**, with **4 of 12 phases complete and 8 remaining**, until the planned CX is tested with a physical iPhone, Android phone and vehicle. See the [implementation and evidence record](phase-5-adapter-connection.md).
+
 ## Current limits and remaining work
 
 - Saved web workshop reads and writes need the API. Native encrypted records and manual offline drafts are Phase 4; automatic offline synchronization is Phase 9.
 - Amounts are USD integer cents and quantities use whole units. A tax engine, discounts, fractional quantities and payment-provider processing are not part of these workflows.
 - Payments are recorded receipts, not charges initiated with a card or banking provider. Marking an estimate as sent records its status; it does not send an email or message.
 - Workshop snapshots return the complete initial record set. Large-workshop pagination and search optimization remain scaling work; history already has explicit pagination.
-- Real adapter connections, vehicle diagnostics, diagnostic reports and verified coding remain Phases 5–8. The 2013–2027 range remains a coverage goal.
+- The Phase 5 adapter connection software awaits physical CX verification. Vehicle diagnostics, diagnostic reports and verified coding remain Phases 6–8. The 2013–2027 range remains a coverage goal.
 - Native simulator/emulator verification is a Phase 4 gate. Physical-phone and workshop pilots, account recovery, email verification, backup recovery, monitoring, deployment and commercial onboarding remain later delivery gates.
 
 This is a development application with verified web and database workflows. It is not a released diagnostic tool. The branch remains a draft pull request, with no production deployment configured.

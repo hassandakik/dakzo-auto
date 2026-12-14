@@ -17,7 +17,21 @@ Phase 4 connects the iPhone and Android app to real garage accounts. The product
 
 Archiving, appointment check-in, job closure/reopening, document issuance, payments/reversals, inventory adjustments, printing, team administration and the full audit browser remain web dashboard workflows. This phase does not claim complete command parity with the web application.
 
-Automatic synchronization belongs to Phase 9. Hardware diagnostics, vehicle coding, Bluetooth connectivity and ECU commands are not implemented here. The separate simulator produces fictional results only.
+Automatic synchronization belongs to Phase 9. The documented CX Bluetooth connection profile is implemented in Phase 5 and awaits physical validation. Vehicle diagnostic requests, coding and ECU operations remain later phases. The separate simulator produces fictional results only.
+
+## Adapter connection
+
+Owners, managers and technicians with `diagnostics:run` permission have an **Adapter** tab. Opening the tab loads no radio and requests no Bluetooth permission. **Find adapters** explicitly requests the platform permissions and searches for the CX UART service for up to 20 seconds. Select a candidate to stop scanning and connect; the app then checks the reported Device Information values and performs its adapter-only handshake before showing **Adapter ready**.
+
+The profile uses `react-native-ble-manager` 14.1.0 and the CX's documented BLE UART characteristics. Device names and GATT identity are compatibility signals, not authenticity guarantees. Only `ATZ`, `ATE0`, `ATL0`, `ATI`, `STI` and `STDI` are exposed to the connection layer. These commands initialize and identify the adapter. The interface contains no arbitrary command entry and sends no vehicle diagnostic request.
+
+The serial layer waits for acknowledged writes and the interpreter's response prompt. It limits payloads to 20 bytes per write, bounds its queue and buffers, and closes after an ambiguous timeout, cancellation or malformed response. A blank carriage return is never used because it repeats the previous adapter command. Explicit reconnect starts a new connection and handshake; previous work is never replayed.
+
+Backgrounding, sign-out, expiry, changed account/server/garage scope and loss of diagnostic permission close the link. Returning to the foreground starts no scan or connection. Temporary iOS permission-dialog inactivity is handled separately from backgrounding. Elapsed session deadlines survive wall-clock rollback and repeated publication of the same offline grant. If native cleanup cannot be confirmed, the controller blocks further connection attempts until the application is restarted.
+
+A valid offline session can use the local Bluetooth connection without internet. Internet status remains separate from Bluetooth status; this does not upload garage drafts. Android 12+ requests nearby-device scan/connect permissions. Earlier Android versions use the required foreground location permission for BLE discovery. The app requests no background Bluetooth mode or background-location access.
+
+**Physical validation remains pending:** the planned CX has not been purchased. Use [the physical acceptance checklist](../../docs/phase-5-hardware-validation.md) when it arrives, recording both a real iPhone and Android result. **Adapter ready** describes the identified adapter connection; it is not a vehicle scan or a claim of diagnostic/coding coverage.
 
 ## Start a native development build
 

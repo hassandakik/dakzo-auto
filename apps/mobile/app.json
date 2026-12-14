@@ -31,6 +31,16 @@
           "configureAndroidBackup": true
         }
       ],
+      [
+        "react-native-ble-manager",
+        {
+          "neverForLocation": true,
+          "isBleRequired": false,
+          "companionDeviceEnabled": false,
+          "bluetoothAlwaysPermission": "Allow DAKZO Auto to connect to your diagnostic adapter."
+        }
+      ],
+      "./plugins/with-adapter-permissions.cjs",
       "./plugins/with-smoke-network.cjs"
     ]
   }

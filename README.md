@@ -16,9 +16,11 @@ Issued invoices preserve their customer, vehicle and line details. Payment and s
 
 The native iPhone and Android application adds secure sign-in, encrypted local records and customer, vehicle, appointment and job drafts. Drafts are sent manually, retain their original request after an uncertain response and preserve linked local records. Financial documents and inventory are readable according to the user's role; financial commands remain in the web workshop.
 
-An explicit demonstration mode contains separate fictional records and simulated diagnostic readings. Real vehicle communication and automatic synchronization remain later phases. The saved web workshop needs a working API connection. Mobile offline access lasts only until the last validated session expiry; reconnecting refreshes permissions and does not submit drafts automatically.
+Phase 5 adds foreground Bluetooth discovery and the documented OBDLink CX connection profile, including permission handling, adapter identification, bounded command framing and manual recovery. Physical CX/vehicle validation remains pending because the adapter has not yet been purchased. See [adapter implementation](docs/phase-5-adapter-connection.md) and [physical acceptance](docs/phase-5-hardware-validation.md).
 
-The mobile application requires a custom native build with SQLCipher and SecureStore. Expo Go does not provide this application's encrypted-storage configuration. See [mobile development](apps/mobile/README.md) and [verification status](docs/status.md).
+An explicit demonstration mode contains separate fictional records and simulated diagnostic readings. Actual vehicle diagnostic requests, coding and automatic synchronization remain later phases. The saved web workshop needs a working API connection. Mobile offline access lasts only until the last validated session expiry; reconnecting refreshes permissions and does not submit drafts automatically.
+
+The mobile application requires a custom native build with SQLCipher, SecureStore and the BLE native module. Expo Go does not provide this application's native configuration. See [mobile development](apps/mobile/README.md) and [verification status](docs/status.md).
 
 ## Product direction
 
@@ -35,7 +37,7 @@ The vehicle coverage goal is 2013–2027. Actual support will be recorded by veh
 | Workspace | Purpose |
 |---|---|
 | apps/web | Authenticated workshop, garage accounts and separate fictional demonstration |
-| apps/mobile | Native accounts, encrypted local workshop records and separate demonstration |
+| apps/mobile | Native accounts, encrypted local records, CX adapter connection and separate demonstration |
 | apps/api | Account, team and workshop transaction API plus diagnostic simulation |
 | packages/core | Shared workshop contracts, money calculations and diagnostic simulator |
 | packages/database | PostgreSQL migrations, tenant isolation and restricted runtime access |
@@ -67,7 +69,7 @@ The API binds to localhost by default. Follow [local account and database setup]
 npm run check
 ```
 
-The check command verifies the phase tracker, TypeScript, domain/account/workshop/mobile tests, real file-based SQLite regressions and the web production build. GitHub Actions also runs `npm run test:db` against a temporary PostgreSQL 17 service and exports Android/iOS bundles. A separate native workflow builds the test application on Android and iPhone simulators, verifies encrypted persistence through a process restart, and exercises the real native interface. Neither workflow deploys an application or establishes real vehicle compatibility. Current results and remaining gates are recorded in [implementation status](docs/status.md).
+The check command verifies the phase tracker, TypeScript, domain/account/workshop/mobile tests, real file-based SQLite regressions, adapter protocol/lifecycle tests and the web production build. GitHub Actions also runs `npm run test:db` against a temporary PostgreSQL 17 service and exports Android/iOS bundles. A separate native workflow builds the test application on Android and iPhone simulators, verifies encrypted persistence through a process restart, calls the compiled Bluetooth module without accessing a radio, and exercises the real native interface. Neither workflow deploys an application or establishes physical Bluetooth/vehicle compatibility. Current results and remaining gates are recorded in [implementation status](docs/status.md).
 
 ## Planning
 
