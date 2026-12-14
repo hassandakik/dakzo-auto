@@ -27,7 +27,7 @@ The profile uses `react-native-ble-manager` 14.1.0 and the CX's documented BLE U
 
 The serial layer waits for acknowledged writes and the interpreter's response prompt. It limits payloads to 20 bytes per write, bounds its queue and buffers, and closes after an ambiguous timeout, cancellation or malformed response. A blank carriage return is never used because it repeats the previous adapter command. Explicit reconnect starts a new connection and handshake; previous work is never replayed.
 
-Backgrounding, sign-out, expiry, changed account/server/garage scope and loss of diagnostic permission close the link. Returning to the foreground starts no scan or connection. Temporary iOS permission-dialog inactivity is handled separately from backgrounding. Elapsed session deadlines survive wall-clock rollback and repeated publication of the same offline grant. If native cleanup cannot be confirmed, the controller blocks further connection attempts until the application is restarted.
+Backgrounding, sign-out, expiry, changed account/server/garage scope and loss of diagnostic permission close the link. Returning to the foreground starts no scan or connection. Temporary iOS permission-dialog inactivity is handled separately from backgrounding. Within the running application instance, elapsed session deadlines survive wall-clock rollback and repeated publication of the same offline grant. If native cleanup cannot be confirmed, the controller blocks further connection attempts until the application is restarted.
 
 A valid offline session can use the local Bluetooth connection without internet. Internet status remains separate from Bluetooth status; this does not upload garage drafts. Android 12+ requests nearby-device scan/connect permissions. Earlier Android versions use the required foreground location permission for BLE discovery. The app requests no background Bluetooth mode or background-location access.
 
@@ -52,6 +52,15 @@ EXPO_PUBLIC_API_URL=https://garage.example.com npm run android --workspace @dakz
 You can also leave `EXPO_PUBLIC_API_URL` unset and enter the server in the app. A physical phone cannot reach the development computer through the phone’s own `localhost`. Use a reachable HTTPS development endpoint for physical-phone work.
 
 These commands require a macOS/Xcode iOS environment or a configured Android SDK/emulator. The repository’s Expo config plugins enable SQLCipher and SecureStore. **Expo Go is not supported.** Before creating any account tables, the app verifies `PRAGMA cipher_version`; ordinary unencrypted SQLite fails closed. Plugin changes require rebuilding the native application.
+
+For the physical Phase 5 checklist, connect and unlock the phone, then select it explicitly:
+
+```sh
+EXPO_PUBLIC_API_URL=https://garage.example.com npm run ios --workspace @dakzo/mobile -- --device
+EXPO_PUBLIC_API_URL=https://garage.example.com npm run android --workspace @dakzo/mobile -- --device
+```
+
+Replace the example origin with your reachable development API. iPhone installation requires the phone's trust/development setup and a development signing team in Xcode; Android installation requires USB debugging and authorization of the development computer. Use the normal application build with `EXPO_PUBLIC_NATIVE_SMOKE` unset. The CI smoke application is an isolated test fixture, not the build for physical adapter acceptance. Record the actual application commit and phone details in [the hardware checklist](../../docs/phase-5-hardware-validation.md).
 
 ### Development network limits
 
@@ -98,8 +107,8 @@ npm run export:platforms --workspace @dakzo/mobile
 
 Unit/integration checks exercise the strict native client, lifecycle controller, real file-backed SQLite store, authorization failures, expiry, stale scope, local relationships, calendar validation, lost responses, idempotent manual retries and conflict review. Node SQLite tests verify storage behavior; they do not establish native encryption by themselves.
 
-The [native CI workflow](../../.github/workflows/mobile-native.yml) builds actual native release test applications for an Android emulator and iOS simulator. The smoke entry checks actual SecureStore and SQLCipher, rejects a deliberately wrong encryption key, saves linked records offline, loses a real committed HTTP response, and stops at a persisted `restart-ready` checkpoint. The external runner kills and relaunches the app process. Only that second process can report success after restoring the credential and encrypted draft state, retrying the original operation, reconciling relationships, enforcing expiry/isolation, and signing out. A separate gateway independently checks PostgreSQL counts and operation receipts. Maestro then exercises real translated auth and native create/save/send screens.
+The [native CI workflow](../../.github/workflows/mobile-native.yml) builds actual native release test applications for an Android emulator and iOS simulator. The smoke entry calls through the installed BLE module without starting the radio, checks actual SecureStore and SQLCipher, rejects a deliberately wrong encryption key, saves linked records offline, loses a real committed HTTP response, and stops at a persisted `restart-ready` checkpoint. The external runner kills and relaunches the app process. Only that second process can report success after restoring the credential and encrypted draft state, retrying the original operation, reconciling relationships, enforcing expiry/isolation, and signing out. A separate gateway independently checks PostgreSQL counts and operation receipts. Maestro then exercises real translated auth, the idle adapter connection screen and native create/save/send screens.
 
 The smoke receiver receives only platform, stage, bounded check labels and error codes. It receives no bearer tokens, passwords or customer payloads. Fixtures use fictional data in a disposable loopback database. This entry is not part of normal startup.
 
-Native acceptance evidence and the current phase status are maintained in [project status](../../docs/status.md) and [Phase 4 records](../../docs/phase-4-mobile-records.md). JavaScript exports and unit tests are not substitutes for the native execution gates. Physical-phone accessibility, device backup/restore behavior and hardware transport validation remain separate pilot work.
+Native acceptance evidence and the current phase status are maintained in [project status](../../docs/status.md), [Phase 4 records](../../docs/phase-4-mobile-records.md) and [Phase 5 records](../../docs/phase-5-adapter-connection.md). JavaScript exports and unit tests are not substitutes for the native execution gates. The physical CX/iPhone/Android connection checklist is a separate Phase 5 completion requirement; broader physical-phone accessibility, device backup/restore and workshop acceptance remain pilot work.
