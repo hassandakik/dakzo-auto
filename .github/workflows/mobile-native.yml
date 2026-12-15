@@ -92,7 +92,9 @@ jobs:
     # Standard Intel runner; the simulator test is identical. Avoid the
     # prolonged hosted arm64 acquisition queue encountered during Phase 6.
     runs-on: macos-26-intel
-    timeout-minutes: 50
+    # Leave room for the cold database/simulator setup, a bounded 45-minute
+    # Release build, and the complete storage, restart and UI acceptance flow.
+    timeout-minutes: 75
     env:
       TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55432/dakzo_native
     steps:

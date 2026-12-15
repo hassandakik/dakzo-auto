@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startNativeSmokeServer } from './mobile-smoke-server.ts';
+import { runNativeCommand } from './mobile-command.ts';
 import type { NativePlatform, NativeSmokeResult } from './mobile-smoke-server.ts';
 
 const platform = process.argv[2];
@@ -24,21 +24,22 @@ async function command(file: string, args: string[], options: { cwd?: string; ca
   const name = `${String(++logNumber).padStart(2, '0')}-${file.split('/').at(-1)!.replace(/[^a-z0-9-]/gi, '_')}`;
   console.log(`Native ${platform}: ${file} ${args.join(' ')}`);
   const log = createWriteStream(resolve(artifacts, `${name}.log`));
-  return new Promise((accept, reject) => {
-    const child = spawn(file, args, { cwd: options.cwd ?? root, env: { ...process.env, CI: '1', EXPO_NO_TELEMETRY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    const chunks: Buffer[] = [];
-    const timeout = setTimeout(() => child.kill('SIGTERM'), options.timeout ?? 1_800_000);
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (options.capture || options.binary) chunks.push(chunk);
-      if (!options.binary) { log.write(chunk); if (!options.capture) process.stdout.write(chunk); }
+  const chunks: Buffer[] = [];
+  try {
+    await runNativeCommand(file, args, {
+      cwd: options.cwd ?? root,
+      env: { ...process.env, CI: '1', EXPO_NO_TELEMETRY: '1' },
+      timeoutMs: options.timeout ?? 1_800_000,
+      onStdout: chunk => {
+        if (options.capture || options.binary) chunks.push(chunk);
+        if (!options.binary) { log.write(chunk); if (!options.capture) process.stdout.write(chunk); }
+      },
+      onStderr: chunk => { log.write(chunk); process.stderr.write(chunk); },
     });
-    child.stderr.on('data', (chunk: Buffer) => { log.write(chunk); process.stderr.write(chunk); });
-    child.on('error', error => { clearTimeout(timeout); log.end(); reject(error); });
-    child.on('close', (code, signal) => {
-      clearTimeout(timeout); log.end();
-      if (code === 0) accept(Buffer.concat(chunks)); else reject(new Error(`${file} failed (${code ?? signal}). See ${name}.log.`));
-    });
-  });
+    return Buffer.concat(chunks);
+  } catch (error) {
+    throw new Error(`${(error as Error).message} See ${name}.log.`, { cause: error });
+  } finally { log.end(); }
 }
 
 async function screenshot(name: string) {
@@ -87,7 +88,7 @@ try {
     deviceId = selected.udid;
     if (selected.state !== 'Booted') await command('xcrun', ['simctl', 'boot', deviceId]);
     await command('xcrun', ['simctl', 'bootstatus', deviceId, '-b']);
-    await command('npx', ['expo', 'run:ios', '--configuration', 'Release', '--device', deviceId, '--no-bundler'], { cwd: mobile });
+    await command('npx', ['expo', 'run:ios', '--configuration', 'Release', '--device', deviceId, '--no-bundler'], { cwd: mobile, timeout: 2_700_000 });
   }
   const beforeRestart = await waitResult(server.resultPath, 'restart-ready');
   await writeFile(resolve(artifacts, `${platform}-before-restart.json`), JSON.stringify(beforeRestart, null, 2) + '\n');
