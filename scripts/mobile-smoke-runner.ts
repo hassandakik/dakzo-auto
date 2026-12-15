@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startNativeSmokeServer } from './mobile-smoke-server.ts';
 import { runNativeCommand } from './mobile-command.ts';
+import { runIosBuildWithScannerRetry } from './mobile-ios-build.ts';
 import type { NativePlatform, NativeSmokeResult } from './mobile-smoke-server.ts';
 
 const platform = process.argv[2];
@@ -88,7 +89,12 @@ try {
     deviceId = selected.udid;
     if (selected.state !== 'Booted') await command('xcrun', ['simctl', 'boot', deviceId]);
     await command('xcrun', ['simctl', 'bootstatus', deviceId, '-b']);
-    await command('npx', ['expo', 'run:ios', '--configuration', 'Release', '--device', deviceId, '--no-bundler'], { cwd: mobile, timeout: 2_700_000 });
+    await runIosBuildWithScannerRetry({
+      build: timeout => command('npx', ['expo', 'run:ios', '--configuration', 'Release', '--device', deviceId!, '--no-bundler'], { cwd: mobile, timeout }),
+      logsDirectory: resolve(mobile, '.expo'),
+      artifactsDirectory: resolve(artifacts, 'build'),
+      onRetry: remainingMs => console.warn(`Expo's module scanner exceeded its five-second limit. Retrying the same Release build once with ${Math.floor(remainingMs / 1000)} seconds left; first-attempt logs are preserved.`),
+    });
   }
   const beforeRestart = await waitResult(server.resultPath, 'restart-ready');
   await writeFile(resolve(artifacts, `${platform}-before-restart.json`), JSON.stringify(beforeRestart, null, 2) + '\n');

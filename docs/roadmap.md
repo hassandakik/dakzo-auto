@@ -57,7 +57,7 @@ Bluetooth connection, command framing, reconnect handling and adapter identifica
 
 Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.
 
-**Completion gate:** The standard diagnostic engine is implemented. Current revision 065a5ad passed pull-request CI with 317 software and 80 PostgreSQL tests. Browser checks, prior Android native acceptance and the 21-check iPhone native harness passed; the current native UI run remains in progress. Complete the iPhone UI acceptance flow, then compare physical vehicle results with reference tools and record exact supported configurations. No vehicle configurations are physically qualified.
+**Completion gate:** The standard diagnostic engine is implemented. Navigation revision 065a5ad passed 317 software and 80 PostgreSQL tests, complete Android native acceptance and browser checks. The iPhone 21-check native harness passed on 424e5f3; its full UI acceptance remains pending after a later Expo module-scanner build timeout. A narrowly bounded build recovery has passed five focused tests and awaits native verification. Physical reference comparison is unexecuted, with zero qualified configurations.
 
 ### 7. Diagnostic reports and service history
 
