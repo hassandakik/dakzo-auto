@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { Database, grantRuntimePrivileges, runMigrations } from '@dakzo/database';
 import { createApiServer } from '../apps/api/src/server.ts';
+import { traceUiProxyExchange } from './mobile-ui-trace.ts';
+import type { UiProxyTraceEvent } from './mobile-ui-trace.ts';
 
 export type NativePlatform = 'android' | 'ios';
 export type NativeSmokeResult = {
@@ -56,7 +58,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
   function beginNativeUiDiagnostics() {
     if (!nativeAccepted || stopped || uiDiagnosticsStarted) throw new Error('Native UI diagnostics require one accepted native run.');
     uiDiagnosticsStarted = true;
-    console.log('Native UI HTTP diagnostics started (method, sanitized route, status and duration only).');
+    console.log('Native UI HTTP diagnostics started (method, sanitized route, stage, status and duration only).');
   }
 
   function traceNativeUiRequest(method: string | undefined, path: string | undefined, response: ServerResponse) {
@@ -81,6 +83,10 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
     };
     response.once('finish', () => record('finished'));
     response.once('close', () => record(response.writableFinished ? 'finished' : 'closed'));
+    return (details: UiProxyTraceEvent) => {
+      console.log('Native UI HTTP ' + JSON.stringify({ sequence, event: 'proxy', method, route, ...details,
+        durationMs: Math.max(0, Math.round(performance.now() - startedAt)) }));
+    };
   }
 
   async function stop() {
@@ -146,7 +152,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
     await listen(api, 4101);
     gateway = createServer(async (request, response) => {
       response.setHeader('Cache-Control', 'no-store');
-      traceNativeUiRequest(request.method, request.url, response);
+      const proxyTrace = traceNativeUiRequest(request.method, request.url, response);
       if (request.url === '/native-smoke/health') { response.end('ready'); return; }
       if (request.url === '/native-smoke/result') {
         response.setHeader('Content-Type', 'application/json');
@@ -181,6 +187,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
         response.writeHead(incoming.statusCode ?? 502, incoming.headers); incoming.pipe(response);
       });
       upstream.on('error', () => { if (!response.headersSent) response.writeHead(502); response.end(); });
+      if (proxyTrace) traceUiProxyExchange(request, upstream, proxyTrace);
       request.on('aborted', () => upstream.destroy());
       request.pipe(upstream);
     });
