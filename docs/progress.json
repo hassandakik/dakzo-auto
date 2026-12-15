@@ -1,5 +1,5 @@
 {
-  "updatedOn": "2026-12-14",
+  "updatedOn": "2026-12-15",
   "phases": [
     {
       "id": 1,
@@ -34,14 +34,14 @@
       "title": "Real diagnostic adapter connection",
       "status": "in_progress",
       "deliverable": "Bluetooth connection, command framing, reconnect handling and adapter identification.",
-      "completion": "Test physical adapters and vehicles on iPhone and Android."
+      "completion": "Software verification passed, including standard CI and native Android/iPhone acceptance. Physical acceptance is unexecuted because no adapter has been purchased: test the planned CX with an iPhone, Android phone and exact recorded vehicle configurations."
     },
     {
       "id": 6,
       "title": "Validated diagnostic engine",
       "status": "in_progress",
       "deliverable": "Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.",
-      "completion": "Compare vehicle results with reference tools and record exact supported configurations."
+      "completion": "The standard diagnostic engine is implemented. Current revision 065a5ad passed pull-request CI with 317 software and 80 PostgreSQL tests. Browser checks, prior Android native acceptance and the 21-check iPhone native harness passed; the current native UI run remains in progress. Complete the iPhone UI acceptance flow, then compare physical vehicle results with reference tools and record exact supported configurations. No vehicle configurations are physically qualified."
     },
     {
       "id": 7,

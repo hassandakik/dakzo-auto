@@ -2,7 +2,7 @@
 
 ![DAKZO Auto phase progress](progress.svg)
 
-**4 of 12 phases complete · 8 remaining.** 2 currently in progress. Updated 2026-12-14.
+**4 of 12 phases complete · 8 remaining.** 2 currently in progress. Updated 2026-12-15.
 
 These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
 
@@ -51,13 +51,13 @@ Signed-in iPhone and Android workflows with structured local storage and offline
 
 Bluetooth connection, command framing, reconnect handling and adapter identification.
 
-**Completion gate:** Test physical adapters and vehicles on iPhone and Android.
+**Completion gate:** Software verification passed, including standard CI and native Android/iPhone acceptance. Physical acceptance is unexecuted because no adapter has been purchased: test the planned CX with an iPhone, Android phone and exact recorded vehicle configurations.
 
 ### 6. Validated diagnostic engine
 
 Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.
 
-**Completion gate:** Compare vehicle results with reference tools and record exact supported configurations.
+**Completion gate:** The standard diagnostic engine is implemented. Current revision 065a5ad passed pull-request CI with 317 software and 80 PostgreSQL tests. Browser checks, prior Android native acceptance and the 21-check iPhone native harness passed; the current native UI run remains in progress. Complete the iPhone UI acceptance flow, then compare physical vehicle results with reference tools and record exact supported configurations. No vehicle configurations are physically qualified.
 
 ### 7. Diagnostic reports and service history
 
