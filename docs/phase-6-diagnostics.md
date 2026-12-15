@@ -27,7 +27,7 @@ The owner has not purchased an adapter. Software, database, browser and native v
 
 ## Evidence
 
-The implementation starts from `af7f3fd` on `feature/project-foundation`. The bounded codec/engine, native capture and history screens, encrypted checkpoints, immutable API uploads and web reader are implemented. Diagnostic engine and capture-controller fixes are recorded through `a9d1f6f24cb2d302199d2160b4159d7dbe0cee28`. Commit `065a5ad2c6be37035dadc983ff8aa5d1686fa69d` also corrects the adapter screen’s English/French/Arabic guidance to direct users to Diagnostics; its acceptance changes are identified below. Phase 6 remains **in progress**. Android software acceptance and the 21-check iPhone native harness have passed, the complete iPhone UI flow is pending, and the original physical reference-comparison gate is unexecuted. Evidence was reviewed on 15 December 2026.
+The implementation starts from `af7f3fd` on `feature/project-foundation`. The bounded codec/engine, native capture and history screens, encrypted checkpoints, immutable API uploads and web reader are implemented. Diagnostic engine and capture-controller fixes are recorded through `a9d1f6f24cb2d302199d2160b4159d7dbe0cee28`. Commit `065a5ad2c6be37035dadc983ff8aa5d1686fa69d` also corrects the adapter screen’s English/French/Arabic guidance to direct users to Diagnostics; its acceptance changes are identified below. Phase 6 remains **in progress**. The complete Android and iPhone simulator/emulator software flows have passed; the original physical reference-comparison gate is unexecuted. Evidence was reviewed on 15 December 2026.
 
 ### Automated and browser verification
 
@@ -63,9 +63,13 @@ Four saved diagnostic screenshots were inspected at 320 × 640 pixels. The Engli
 
 Artifact `16858746159` (`android-native-verification`, 3,288,191 bytes) was downloaded and its SHA256 matched GitHub metadata: `90d1df04e03818c32f62769ed571166c7eaf7374915e6a167c4ca1afac1cc4b0`. The acceptance JSON, native-check report, restart checkpoints, Maestro XML/commands and screenshots were inspected. The job log independently confirms both `am force-stop`/relaunch pairs. Artifacts have seven-day retention; this document preserves their result and identity. `physicalAdapter` is explicitly **`not_tested`**.
 
-### iPhone native harness passed; full UI acceptance pending
+### Full iPhone simulator acceptance passed
 
-The latest completed [iPhone job 152374154596](https://github.com/hassandakik/dakzo-auto/actions/runs/49496028275/job/152374154596), on `4f23cd6f027d1b2e1f5e1635530edfa54bba84ac`, built and opened the Release application on **iPhone 17 Pro**. The log records one build attempt, succeeding at 08:59:21 UTC; the scanner-retry path was not used. Two external process terminations/relaunches are recorded at 09:01:14–17 and 09:01:26–29 UTC, with new PIDs `40025` and `40451`.
+[Native run 49656102388](https://github.com/hassandakik/dakzo-auto/actions/runs/49656102388) on `0a178b08660c2629ea2ce8e6d2ac37b2a9a5fe22` passed on both platforms. The iPhone job passed 21 native checks, both process restarts and the complete Maestro flow (including French and Arabic diagnostic labels). The test API returned 200 for sign-in, and independent PostgreSQL checks confirmed exactly one UI-created customer event. The matching iPhone evidence archive is [16938138814](https://github.com/hassandakik/dakzo-auto/actions/runs/49656102388/artifacts/16938138814); Android evidence is [16934469844](https://github.com/hassandakik/dakzo-auto/actions/runs/49656102388/artifacts/16934469844). Separate standard CI [49656113776](https://github.com/hassandakik/dakzo-auto/actions/runs/49656113776) passed. This closes software acceptance only; real device and OBDLink CX reference comparison are still required.
+
+#### Earlier iPhone attempts (superseded)
+
+The earlier [iPhone job 152374154596](https://github.com/hassandakik/dakzo-auto/actions/runs/49496028275/job/152374154596), on `4f23cd6f027d1b2e1f5e1635530edfa54bba84ac`, built and opened the Release application on **iPhone 17 Pro**. The log records one build attempt, succeeding at 08:59:21 UTC; the scanner-retry path was not used. Two external process terminations/relaunches are recorded at 09:01:14–17 and 09:01:26–29 UTC, with new PIDs `40025` and `40451`.
 
 At 09:01:42 UTC the runner entered Maestro after its native completion, server-verification and required-check guards. **Inference from the job log and runner execution order:** the required native-harness gates had passed before the UI flow. The actual JSON list of 21 checks, 9/15-check checkpoint contents and database counts could not be retrieved for direct inspection in this attempt. The earlier directly inspected native result is recorded separately below.
 

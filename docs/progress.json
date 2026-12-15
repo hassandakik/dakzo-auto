@@ -41,7 +41,7 @@
       "title": "Validated diagnostic engine",
       "status": "in_progress",
       "deliverable": "Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.",
-      "completion": "The standard diagnostic engine is implemented. Navigation revision 065a5ad passed 317 software and 80 PostgreSQL tests, complete Android native acceptance and browser checks. The iPhone 21-check native harness passed on 424e5f3; its full UI acceptance remains pending after a later Expo module-scanner build timeout. A narrowly bounded build recovery has passed five focused tests and awaits native verification. Physical reference comparison is unexecuted, with zero qualified configurations."
+      "completion": "The standard-emissions diagnostic engine is implemented. Native run 49656102388 on 0a178b0 passed the full Android and iPhone simulator UI flows, all 21 iPhone native checks and independent PostgreSQL verification. The physical OBDLink CX and reference-scan comparison remain unexecuted, with zero qualified vehicle configurations."
     },
     {
       "id": 7,
