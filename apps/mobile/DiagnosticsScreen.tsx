@@ -82,7 +82,7 @@ function DiagnosticResult({ capture, locale }: { capture: ObdCapture; locale: Lo
   return <>
     <View style={s.card} testID="diagnostics-result-summary">
       <Text accessibilityRole="header" style={[s.cardTitle, textStyle]}>{t('result')}</Text>
-      {capture.source === 'fixture' && <View style={s.errorNotice} testID="diagnostics-fixture"><Text style={[s.label, textStyle]}>{t('fixture')}</Text><Text style={[s.help, textStyle]}>{t('fixtureHelp')}</Text></View>}
+      {capture.source === 'fixture' && <View style={s.errorNotice}><Text testID="diagnostics-fixture" style={[s.label, textStyle]}>{t('fixture')}</Text><Text style={[s.help, textStyle]}>{t('fixtureHelp')}</Text></View>}
       <Text accessibilityLiveRegion="polite" style={[s.status, textStyle]}>{t(diagnosticOutcomeKey(capture.outcome))}</Text>
       {capture.issue && <Text style={[s.help, textStyle]}>{t(diagnosticIssueKey(capture.issue))}</Text>}
       <Text style={[s.body, textStyle]}>{diagnosticVehicleLabel(capture.vehicle)}</Text>

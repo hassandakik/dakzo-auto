@@ -125,7 +125,7 @@ try {
   console.log('Native verification', JSON.stringify({ checkpoints: [beforeRestart.checks.length, beforeDiagnosticRestart.checks.length, result.checks.length], server: result.serverVerification }));
   server.beginNativeUiDiagnostics();
   // XCTest's slower gestures need a larger finite budget for the same full flow.
-  await command('maestro', ['--device', deviceId!, 'test', '--format', 'junit', '--output', resolve(artifacts, 'native-ui.xml'), '--test-output-dir', resolve(artifacts, 'maestro'), '-e', `PLATFORM=${platform}`, resolve(mobile, 'maestro/accounts.yaml')], { timeout: platform === 'ios' ? 600_000 : 420_000 });
+  await command('maestro', ['--device', deviceId!, 'test', '--format', 'junit', '--output', resolve(artifacts, 'native-ui.xml'), '--test-output-dir', resolve(artifacts, 'maestro'), '-e', `PLATFORM=${platform}`, resolve(mobile, 'maestro/accounts.yaml')], { timeout: platform === 'ios' ? 1_200_000 : 420_000 });
   const uiVerification = await server.verifyNativeUi();
   console.log('UI verification', JSON.stringify(uiVerification));
   await screenshot('native-ui-pass');

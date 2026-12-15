@@ -194,14 +194,14 @@ appId: com.dakzo.auto.smoke
 # Refresh inserts the full retained result before history. The small Android
 # viewport needs about 15 normal swipes (~40 seconds) to reach the saved row.
 # Keep the default 100% visibility setting and finite scroll budgets. The runner
-# caps the complete flow at 420 seconds on Android and 600 seconds on iOS.
+# caps the complete flow at 420 seconds on Android and 1200 seconds on iOS.
 - scrollUntilVisible:
     element:
       id: diagnostics-view-0
       below:
         id: mobile-workspace
     direction: DOWN
-    timeout: 90000
+    timeout: 180000
 - tapOn:
     id: diagnostics-view-0
     below:
@@ -209,10 +209,11 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
+      text: "TEST FIXTURE · simulated evidence"
       below:
         id: mobile-workspace
     direction: UP
-    timeout: 90000
+    timeout: 180000
 - assertVisible:
     id: diagnostics-fixture
     below:
@@ -228,7 +229,7 @@ appId: com.dakzo.auto.smoke
       below:
         id: mobile-workspace
     direction: DOWN
-    timeout: 90000
+    timeout: 180000
 - assertVisible:
     text: "P0171"
     below:
@@ -252,14 +253,15 @@ appId: com.dakzo.auto.smoke
       below:
         id: mobile-workspace
     direction: UP
-    timeout: 90000
+    timeout: 180000
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
+      text: "DONNÉES DE TEST · observations simulées"
       below:
         id: mobile-workspace
     direction: DOWN
-    timeout: 90000
+    timeout: 180000
 - assertVisible:
     text: "DONNÉES DE TEST · observations simulées"
     below:
@@ -281,14 +283,15 @@ appId: com.dakzo.auto.smoke
       below:
         id: mobile-workspace
     direction: UP
-    timeout: 90000
+    timeout: 180000
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
+      text: "بيانات اختبار · قراءات محاكاة"
       below:
         id: mobile-workspace
     direction: DOWN
-    timeout: 90000
+    timeout: 180000
 - assertVisible:
     text: "بيانات اختبار · قراءات محاكاة"
     below:
@@ -310,7 +313,7 @@ appId: com.dakzo.auto.smoke
       below:
         id: mobile-workspace
     direction: UP
-    timeout: 90000
+    timeout: 180000
 - retry:
     maxRetries: 1
     commands:
