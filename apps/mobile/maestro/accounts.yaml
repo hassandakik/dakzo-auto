@@ -4,6 +4,10 @@ appId: com.dakzo.auto.smoke
 # Acknowledged taps can leave the language unchanged on iOS. Require the selected
 # state, with at most one repeat of this idempotent setting. Generic hierarchy
 # changes do not prove selection; the translated content assertions remain below.
+# iOS can report clipped scroll children as visible beneath the fixed header.
+# Workspace targets must sit below the visible scroll area’s top edge. Confirm
+# the selected tab after navigation; only idempotent tab selection can repeat
+# once, never a data-changing action.
 - extendedWaitUntil:
     visible:
       id: auth-email
@@ -92,67 +96,129 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: nav-adapter
+      below:
+        id: mobile-workspace
     direction: DOWN
-- tapOn:
-    id: nav-adapter
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-adapter
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-adapter
+          below:
+            id: mobile-workspace
+          selected: true
 - scrollUntilVisible:
     element:
       id: adapter-screen
+      below:
+        id: mobile-workspace
     direction: DOWN
 - assertVisible:
     id: adapter-screen
+    below:
+      id: mobile-workspace
 - scrollUntilVisible:
     element:
       id: adapter-scan
+      below:
+        id: mobile-workspace
     direction: DOWN
 - assertVisible:
     id: adapter-scan
+    below:
+      id: mobile-workspace
 - takeScreenshot: adapter-connection-idle
 # Do not request a real radio scan in simulator acceptance. The native bridge
 # probe runs in the fixture; physical pairing remains a separate evidence gate.
 - scrollUntilVisible:
     element:
       id: nav-diagnostics
+      below:
+        id: mobile-workspace
     direction: UP
-- tapOn:
-    id: nav-diagnostics
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-diagnostics
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-diagnostics
+          below:
+            id: mobile-workspace
+          selected: true
 - scrollUntilVisible:
     element:
       id: diagnostics-capture
+      below:
+        id: mobile-workspace
     direction: DOWN
 - assertVisible:
     id: diagnostics-capture
+    below:
+      id: mobile-workspace
 - takeScreenshot: diagnostics-capture-controls
 - scrollUntilVisible:
     element:
       id: diagnostics-refresh
+      below:
+        id: mobile-workspace
     direction: DOWN
 - tapOn:
     id: diagnostics-refresh
+    below:
+      id: mobile-workspace
 # Refresh inserts the full retained result before history. The small Android
 # viewport needs about 15 normal swipes (~40 seconds) to reach the saved row.
-# Keep full visibility and a finite scroll budget; the whole flow has a 420s cap.
+# Keep the default 100% visibility setting and finite scroll budgets. The runner
+# caps the complete flow at 420 seconds on Android and 600 seconds on iOS.
 - scrollUntilVisible:
     element:
       id: diagnostics-view-0
+      below:
+        id: mobile-workspace
     direction: DOWN
     timeout: 90000
 - tapOn:
     id: diagnostics-view-0
+    below:
+      id: mobile-workspace
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
+      below:
+        id: mobile-workspace
     direction: UP
     timeout: 90000
 - assertVisible:
     id: diagnostics-fixture
-- assertVisible: "TEST FIXTURE · simulated evidence"
+    below:
+      id: mobile-workspace
+- assertVisible:
+    text: "TEST FIXTURE · simulated evidence"
+    below:
+      id: mobile-workspace
 - takeScreenshot: diagnostics-fixture-summary
 - scrollUntilVisible:
-    element: "P0171"
+    element:
+      text: "P0171"
+      below:
+        id: mobile-workspace
     direction: DOWN
     timeout: 90000
-- assertVisible: "P0171"
+- assertVisible:
+    text: "P0171"
+    below:
+      id: mobile-workspace
 - takeScreenshot: diagnostics-ecu-faults
 - retry:
     maxRetries: 1
@@ -169,14 +235,21 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: nav-diagnostics
+      below:
+        id: mobile-workspace
     direction: UP
     timeout: 90000
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
+      below:
+        id: mobile-workspace
     direction: DOWN
     timeout: 90000
-- assertVisible: "DONNÉES DE TEST · observations simulées"
+- assertVisible:
+    text: "DONNÉES DE TEST · observations simulées"
+    below:
+      id: mobile-workspace
 - takeScreenshot: diagnostics-french-result
 - retry:
     maxRetries: 1
@@ -191,14 +264,21 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: nav-diagnostics
+      below:
+        id: mobile-workspace
     direction: UP
     timeout: 90000
 - scrollUntilVisible:
     element:
       id: diagnostics-fixture
+      below:
+        id: mobile-workspace
     direction: DOWN
     timeout: 90000
-- assertVisible: "بيانات اختبار · قراءات محاكاة"
+- assertVisible:
+    text: "بيانات اختبار · قراءات محاكاة"
+    below:
+      id: mobile-workspace
 - takeScreenshot: diagnostics-arabic-result
 - retry:
     maxRetries: 1
@@ -213,17 +293,35 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: nav-customers
+      below:
+        id: mobile-workspace
     direction: UP
     timeout: 90000
-- tapOn:
-    id: nav-customers
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          selected: true
 - takeScreenshot: customers
 - scrollUntilVisible:
     element:
       id: add-customers
+      below:
+        id: mobile-workspace
     direction: DOWN
 - tapOn:
     id: add-customers
+    below:
+      id: mobile-workspace
 - tapOn:
     id: field-displayName
 - inputText: "N"
@@ -252,15 +350,33 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: nav-drafts
+      below:
+        id: mobile-workspace
     direction: UP
-- tapOn:
-    id: nav-drafts
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          selected: true
 - scrollUntilVisible:
     element:
       id: draft-review-first
+      below:
+        id: mobile-workspace
     direction: DOWN
 - tapOn:
     id: draft-review-first
+    below:
+      id: mobile-workspace
 - scrollUntilVisible:
     element:
       id: send-draft
@@ -274,30 +390,89 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: nav-customers
+      below:
+        id: mobile-workspace
     direction: UP
-- tapOn:
-    id: nav-customers
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          selected: true
 - scrollUntilVisible:
-    element: "Native UI customer"
+    element:
+      text: "Native UI customer"
+      below:
+        id: mobile-workspace
     direction: DOWN
 - scrollUntilVisible:
     element:
       id: nav-vehicles
+      below:
+        id: mobile-workspace
     direction: UP
-- tapOn:
-    id: nav-vehicles
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-vehicles
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-vehicles
+          below:
+            id: mobile-workspace
+          selected: true
 - takeScreenshot: vehicles
 - scrollUntilVisible:
     element:
       id: nav-jobs
+      below:
+        id: mobile-workspace
     direction: DOWN
-- tapOn:
-    id: nav-jobs
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-jobs
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-jobs
+          below:
+            id: mobile-workspace
+          selected: true
 - takeScreenshot: jobs
 - scrollUntilVisible:
     element:
       id: nav-drafts
+      below:
+        id: mobile-workspace
     direction: DOWN
-- tapOn:
-    id: nav-drafts
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          selected: true
 - takeScreenshot: local-records
