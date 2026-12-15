@@ -73,7 +73,11 @@ appId: com.dakzo.auto.smoke
     direction: DOWN
 - tapOn:
     id: auth-password
-- inputText: "Fictional-native-smoke-password-2026"
+# Let the controlled secure field settle before the remaining XCTest batch.
+- inputText: "F"
+- waitForAnimationToEnd:
+    timeout: 3000
+- inputText: "ictional-native-smoke-password-2026"
 - pressKey: Enter
 - runFlow:
     when:
@@ -86,9 +90,19 @@ appId: com.dakzo.auto.smoke
 - scrollUntilVisible:
     element:
       id: auth-submit
+      below:
+        id: mobile-auth
     direction: DOWN
+- assertVisible:
+    id: auth-submit
+    enabled: true
+- takeScreenshot: authentication-ready
 - tapOn:
     id: auth-submit
+    enabled: true
+    below:
+      id: mobile-auth
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     visible:
       id: mobile-workspace

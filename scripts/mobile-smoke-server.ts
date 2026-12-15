@@ -1,8 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { createServer, request as proxyRequest } from 'node:http';
-import type { Server } from 'node:http';
+import type { Server, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { Database, grantRuntimePrivileges, runMigrations } from '@dakzo/database';
 import { createApiServer } from '../apps/api/src/server.ts';
 
@@ -43,13 +44,50 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
   let restartReady = false;
   let diagnosticRestartReady = false;
   let terminal = false;
+  let nativeAccepted = false;
+  let uiDiagnosticsStarted = false;
+  let uiRequestSequence = 0;
+  const uiRequestLimit = 24;
+  const uiRequests = { login: 0, snapshot: 0 };
+  const uiResponses = { login: {} as Record<string, number>, snapshot: {} as Record<string, number> };
   const resultPath = resolve(artifactDirectory, `${platform}-native-result.json`);
   await mkdir(artifactDirectory, { recursive: true });
+
+  function beginNativeUiDiagnostics() {
+    if (!nativeAccepted || stopped || uiDiagnosticsStarted) throw new Error('Native UI diagnostics require one accepted native run.');
+    uiDiagnosticsStarted = true;
+    console.log('Native UI HTTP diagnostics started (method, sanitized route, status and duration only).');
+  }
+
+  function traceNativeUiRequest(method: string | undefined, path: string | undefined, response: ServerResponse) {
+    if (!uiDiagnosticsStarted) return;
+    const kind = method === 'POST' && path === '/api/v1/mobile/auth/login' ? 'login'
+      : method === 'GET' && /^\/api\/v1\/garages\/[0-9a-f-]{36}\/workshop$/i.test(path ?? '') ? 'snapshot' : null;
+    if (!kind) return;
+    uiRequests[kind]++;
+    const sequence = ++uiRequestSequence;
+    if (sequence > uiRequestLimit) return;
+    const route = kind === 'login' ? '/api/v1/mobile/auth/login' : '/api/v1/garages/:garageId/workshop';
+    const startedAt = performance.now();
+    let recorded = false;
+    console.log('Native UI HTTP ' + JSON.stringify({ sequence, event: 'request', method, route }));
+    const record = (outcome: 'finished' | 'closed') => {
+      if (recorded) return;
+      recorded = true;
+      const status = response.headersSent ? response.statusCode : null;
+      const key = `${outcome}:${status ?? 'none'}`;
+      uiResponses[kind][key] = (uiResponses[kind][key] ?? 0) + 1;
+      console.log('Native UI HTTP ' + JSON.stringify({ sequence, event: 'response', method, route, outcome, status, durationMs: Math.max(0, Math.round(performance.now() - startedAt)) }));
+    };
+    response.once('finish', () => record('finished'));
+    response.once('close', () => record(response.writableFinished ? 'finished' : 'closed'));
+  }
 
   async function stop() {
     if (stopped) return;
     stopped = true;
     if (gateway) await close(gateway);
+    if (uiDiagnosticsStarted) console.log('Native UI HTTP summary ' + JSON.stringify({ requests: uiRequests, responses: uiResponses, omittedRequests: Math.max(0, uiRequestSequence - uiRequestLimit) }));
     if (api) await close(api);
     await runtime?.close();
     try {
@@ -108,6 +146,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
     await listen(api, 4101);
     gateway = createServer(async (request, response) => {
       response.setHeader('Cache-Control', 'no-store');
+      traceNativeUiRequest(request.method, request.url, response);
       if (request.url === '/native-smoke/health') { response.end('ready'); return; }
       if (request.url === '/native-smoke/result') {
         response.setHeader('Content-Type', 'application/json');
@@ -126,7 +165,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
           } else if (value.stage === 'diagnostic-restart-ready' && value.status === 'waiting' && restartReady && !diagnosticRestartReady) {
             diagnosticRestartReady = true;
           } else if (value.stage === 'complete' && value.status === 'pass' && diagnosticRestartReady) {
-            value.serverVerification = await verifyServerRecords(); terminal = true;
+            value.serverVerification = await verifyServerRecords(); terminal = true; nativeAccepted = true;
           } else if (value.stage === 'complete' && value.status === 'fail') { terminal = true; }
           else throw new Error('invalid_stage');
           await saveResult(value);
@@ -146,7 +185,7 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
       request.pipe(upstream);
     });
     await listen(gateway, 4100);
-    return { resultPath, stop, verifyNativeUi: async () => {
+    return { resultPath, stop, beginNativeUiDiagnostics, verifyNativeUi: async () => {
       const rows = await admin.query<{ records: string; events: string }>(`
         SELECT count(DISTINCT c.id)::text AS records, count(DISTINCT a.id)::text AS events
         FROM public.customers c

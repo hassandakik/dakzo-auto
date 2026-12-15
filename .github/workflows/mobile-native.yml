@@ -208,10 +208,21 @@ jobs:
               -w -t 60 stop -m fast
           fi
       - name: Save verification reports and fictional screenshots
+        id: ios_upload
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ios-native-verification
           path: artifacts/native/ios/
           retention-days: 7
-          if-no-files-found: warn
+          if-no-files-found: error
+      - name: Retry failed iPhone report transfer
+        if: always() && steps.ios_upload.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-native-verification
+          path: artifacts/native/ios/
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error
