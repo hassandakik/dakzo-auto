@@ -235,6 +235,14 @@ appId: com.dakzo.auto.smoke
     below:
       id: mobile-workspace
 - takeScreenshot: diagnostics-ecu-faults
+# Leave the scrolled result before selecting a language, then revisit it.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
 - retry:
     maxRetries: 1
     commands:
@@ -267,6 +275,14 @@ appId: com.dakzo.auto.smoke
     below:
       id: mobile-workspace
 - takeScreenshot: diagnostics-french-result
+# Leave the scrolled result before selecting a language, then revisit it.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
 - retry:
     maxRetries: 1
     commands:
@@ -297,6 +313,14 @@ appId: com.dakzo.auto.smoke
     below:
       id: mobile-workspace
 - takeScreenshot: diagnostics-arabic-result
+# Leave the scrolled result before selecting a language, then revisit it.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
 - retry:
     maxRetries: 1
     commands:
