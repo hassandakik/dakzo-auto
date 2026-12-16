@@ -46,9 +46,9 @@
     {
       "id": 7,
       "title": "Diagnostic reports and service history",
-      "status": "in_progress",
+      "status": "complete",
       "deliverable": "Shareable reports, attachments, before-and-after results and a complete service timeline.",
-      "completion": "Localized report downloads, fault-group comparison, and the vehicle timeline are implemented for saved scans, persisted jobs and appointments. General evidence attachments and signed-in browser acceptance are still open."
+      "completion": "Verified the signed-in web workflow: EN/FR/AR report generation, same-vehicle comparison, persisted service timeline and private UTF-8 text evidence with authorization, replay and audit controls. Signed-in Chromium passed using the real API handlers and isolated migrated in-process PostgreSQL. Native attachments and other file formats are outside this web milestone."
     },
     {
       "id": 8,

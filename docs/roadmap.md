@@ -2,7 +2,7 @@
 
 ![DAKZO Auto phase progress](progress.svg)
 
-**4 of 12 phases complete · 8 remaining.** 6 currently in progress; 2 paused. Updated 2026-12-16.
+**5 of 12 phases complete · 7 remaining.** 5 currently in progress; 2 paused. Updated 2026-12-16.
 
 These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
 
@@ -14,7 +14,7 @@ These delivery phases group the original research and design topics in [the prod
 | 4 | Mobile accounts and local records | Complete |
 | 5 | Real diagnostic adapter connection | Paused |
 | 6 | Validated diagnostic engine | Paused |
-| 7 | Diagnostic reports and service history | In progress |
+| 7 | Diagnostic reports and service history | Complete |
 | 8 | Individually verified coding functions | In progress |
 | 9 | Automatic offline synchronization | In progress |
 | 10 | Owner and technician pilot | In progress |
@@ -63,7 +63,7 @@ Supported diagnostic requests, readings, fault interpretation and a vehicle cove
 
 Shareable reports, attachments, before-and-after results and a complete service timeline.
 
-**Completion gate:** Localized report downloads, fault-group comparison, and the vehicle timeline are implemented for saved scans, persisted jobs and appointments. General evidence attachments and signed-in browser acceptance are still open.
+**Completion gate:** Verified the signed-in web workflow: EN/FR/AR report generation, same-vehicle comparison, persisted service timeline and private UTF-8 text evidence with authorization, replay and audit controls. Signed-in Chromium passed using the real API handlers and isolated migrated in-process PostgreSQL. Native attachments and other file formats are outside this web milestone.
 
 ### 8. Individually verified coding functions
 

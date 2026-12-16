@@ -5,6 +5,16 @@ import { readJson, uuidField } from './validation.ts';
 
 export async function diagnosticRoute(service: DiagnosticsService, actorId: string, request: IncomingMessage): Promise<{ status: number; data: unknown } | null> {
   const url = new URL(request.url ?? '/', 'http://localhost');
+  const evidence = /^\/api\/v1\/garages\/([^/]+)\/diagnostics\/([^/]+)\/evidence(?:\/([^/]+))?$/.exec(url.pathname);
+  if (evidence) {
+    if (url.searchParams.size) throw invalidInput('Evidence does not accept query parameters.');
+    const garage = uuidField(evidence[1]); const capture = uuidField(evidence[2]);
+    const id = evidence[3] === undefined ? undefined : uuidField(evidence[3]);
+    if (request.method === 'GET') return { status: 200, data: await service.evidence(actorId, garage, capture, id ? { verb: 'read', id } : { verb: 'list' }) };
+    if (request.method === 'POST' && !id) return { status: 200, data: await service.evidence(actorId, garage, capture, { verb: 'add', body: await readJson(request, 400 * 1024) }) };
+    if (request.method === 'DELETE' && id) return { status: 200, data: await service.evidence(actorId, garage, capture, { verb: 'remove', id }) };
+    return null;
+  }
   const match = /^\/api\/v1\/garages\/([^/]+)\/diagnostics(?:\/([^/]+))?$/.exec(url.pathname);
   if (!match) return null;
   const garageId = uuidField(match[1]); const captureId = match[2] === undefined ? undefined : uuidField(match[2]);

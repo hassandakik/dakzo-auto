@@ -1,3 +1,4 @@
+import { addTextEvidence, listTextEvidence, parseTextEvidence, readTextEvidence, removeTextEvidence } from './diagnostic-evidence.ts';
 import { OBD_PROFILE_VERSION, validateObdCapture } from '@dakzo/core';
 import type { DiagnosticSession, DiagnosticSessionPage, DiagnosticUploadResult, ObdCapture, WorkshopRole } from '@dakzo/core';
 import type { Database, DatabaseClient } from '@dakzo/database';
@@ -28,7 +29,7 @@ export class DiagnosticsService {
   constructor(database: Database, options: { allowDiagnosticFixtures?: boolean } = {}) {
     this.database = database; this.allowFixtures = options.allowDiagnosticFixtures === true;
   }
-  private async authorize(client: DatabaseClient, actorId: string, garageId: string, write: boolean): Promise<void> {
+  private async authorize(client: DatabaseClient, actorId: string, garageId: string, write: boolean): Promise<WorkshopRole> {
     // Same lock order as membership updates and workshop writes. Replays require
     // the actor's current membership and permission, not the original receipt.
     const garage = await client.query(`SELECT id FROM garages WHERE id = $1 FOR ${write ? 'UPDATE' : 'SHARE'}`, [garageId]);
@@ -37,6 +38,7 @@ export class DiagnosticsService {
     const role = memberships.rows[0]?.role;
     if (!role) throw notFound();
     if (!hasPermission(role, write ? 'diagnostics:run' : 'diagnostics:read')) throw new ApiError(403, 'permission_denied', 'Your garage role does not allow this action.');
+    return role;
   }
   list(actorId: string, garageId: string, query: DiagnosticListQuery = {}): Promise<DiagnosticSessionPage> {
     return this.database.withGarage(garageId, async client => {
@@ -62,6 +64,21 @@ export class DiagnosticsService {
       const result = await client.query<SessionRow>(`${selectSession} WHERE d.garage_id = $1 AND d.id = $2 AND d.schema_version = 1 AND d.result->>'profile' = $3`, [garageId, captureId, OBD_PROFILE_VERSION]);
       if (!result.rows[0]) throw notFound();
       return session(result.rows[0]);
+    });
+  }
+  evidence(actorId: string, garageId: string, captureId: string, action:
+    { verb: 'list' } | { verb: 'read' | 'remove'; id: string } | { verb: 'add'; body: JsonObject }) {
+    const input = action.verb === 'add' ? parseTextEvidence(action.body) : null;
+    return this.database.withGarage(garageId, async client => {
+      const role = await this.authorize(client, actorId, garageId, action.verb === 'add' || action.verb === 'remove');
+      if (action.verb === 'remove' && role !== 'owner' && role !== 'manager')
+        throw new ApiError(403, 'permission_denied', 'Only a garage owner or manager can remove evidence.');
+      const capture = await client.query("SELECT 1 FROM diagnostic_sessions WHERE garage_id = $1 AND id = $2 AND schema_version = 1 AND result->>'profile' = $3", [garageId, captureId, OBD_PROFILE_VERSION]);
+      if (!capture.rowCount) throw notFound();
+      if (action.verb === 'list') return listTextEvidence(client, garageId, captureId);
+      if (action.verb === 'read') return readTextEvidence(client, garageId, captureId, action.id);
+      if (action.verb === 'remove') return removeTextEvidence(client, garageId, captureId, actorId, action.id);
+      return addTextEvidence(client, garageId, captureId, actorId, input!);
     });
   }
   async upload(actorId: string, garageId: string, body: JsonObject): Promise<DiagnosticUploadResult> {

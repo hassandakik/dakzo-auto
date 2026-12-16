@@ -103,6 +103,34 @@ describe('append-only diagnostic evidence over HTTP and PostgreSQL', { concurren
     }
   });
 
+  test('text evidence replays once, scopes read and remove to the capture, and keeps a content-free audit', async () => {
+    const first = upload();
+    const otherCar = upload(capture({ vehicle: { ...capture().vehicle, id: secondVehicleId }, jobId: otherJobId }));
+    for (const request of [first, otherCar]) assert.equal((await owner.call('POST', path(), request)).status, 201);
+    const collection = path() + '/' + first.capture.id + '/evidence';
+    const foreignCarCollection = path() + '/' + otherCar.capture.id + '/evidence';
+    const input = { id: randomUUID(), filename: 'test-note.txt', content: 'Synthetic workshop note' };
+    assert.equal((await viewer.call('POST', collection, input)).status, 403);
+    const replay = await Promise.all([technician.call<{ replayed: boolean }>('POST', collection, input), technician.call<{ replayed: boolean }>('POST', collection, input)]);
+    assert.ok(replay.every(result => result.status === 200));
+    assert.deepEqual(replay.map(result => result.data.replayed).sort(), [false,true]);
+    assert.equal((await outsider.call('GET', collection)).status, 404);
+    const preview = await viewer.call<{ items: unknown[] }>('GET', collection);
+    assert.equal(preview.data.items.length, 1); assert.ok(!JSON.stringify(preview.data).includes(input.content));
+    const item = collection + '/' + input.id;
+    assert.equal((await viewer.call<{ content: string }>('GET', item)).data.content, input.content);
+    assert.equal((await owner.call('GET', foreignCarCollection + '/' + input.id)).status, 404);
+    assert.equal((await technician.call('DELETE', item)).status, 403);
+    assert.equal((await owner.call('DELETE', item)).status, 200);
+    assert.equal((await owner.call('DELETE', item)).status, 200);
+    assert.equal((await viewer.call('GET', item)).status, 404);
+    assert.equal((await owner.call('POST', collection, input)).status, 409);
+    const saved = await admin.query<{ content: string | null; removed_at: Date }>('SELECT content, removed_at FROM diagnostic_text_evidence WHERE id = $1', [input.id]);
+    assert.equal(saved.rows[0]!.content, null); assert.ok(saved.rows[0]!.removed_at);
+    const audit = await admin.query<{ action: string; details: unknown }>('SELECT action, details FROM audit_events WHERE entity_id = $1 AND entity_type = $2 ORDER BY action', [input.id, 'diagnostic_text_evidence']);
+    assert.deepEqual(audit.rows, ['evidence_added','evidence_removed'].map(action => ({ action, details: { captureId: first.capture.id } })));
+  });
+
   test('concurrent identical uploads commit one capture and receipt; actor and immutable snapshot are authoritative', async () => {
     const request = upload();
     const replies = await Promise.all([owner.call('POST', path(), request), owner.call('POST', path(), request)]);

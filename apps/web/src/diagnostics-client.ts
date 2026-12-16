@@ -31,10 +31,47 @@ export function parseDiagnosticPage(value: unknown, garageId: string, vehicleId?
   return { sessions, nextCursor: value.nextCursor };
 }
 
-/** Browser access is read only and reuses HttpOnly cookies; no adapter or upload endpoint is exposed. */
+export type EvidenceItem = { id: string; filename: string; createdAt: string };
+const evidenceItem = (value: unknown): EvidenceItem => {
+  if (!object(value) || !id(value.id) || typeof value.filename !== 'string'
+    || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}[.]txt$/.test(value.filename)
+    || typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt))) return invalid();
+  return { id: value.id, filename: value.filename, createdAt: value.createdAt };
+};
+
+/** Browser scan reads and authenticated text evidence; never commands a vehicle. */
 export class DiagnosticsApi {
   private readonly account: AccountApi;
   constructor(account: AccountApi) { this.account = account; }
+  private evidencePath(scope: { garageId: string; id: string }, evidenceId?: string) {
+    if (!id(scope.garageId) || !id(scope.id) || evidenceId !== undefined && !id(evidenceId)) throw new AccountApiError('invalid_input');
+    return `/garages/${scope.garageId}/diagnostics/${scope.id}/evidence${evidenceId ? '/' + evidenceId : ''}`;
+  }
+  async listEvidence(scope: { garageId: string; id: string }, signal: AbortSignal): Promise<EvidenceItem[]> {
+    const value = await this.account.request(this.evidencePath(scope), 'GET', undefined, signal);
+    notAborted(signal);
+    if (!object(value) || !Array.isArray(value.items) || value.items.length > 8) return invalid();
+    const items = value.items.map(evidenceItem);
+    if (items.length !== new Set(items.map(item => item.id.toLowerCase())).size) return invalid();
+    return items;
+  }
+  async readEvidence(scope: { garageId: string; id: string }, evidenceId: string, signal: AbortSignal) {
+    const value = await this.account.request(this.evidencePath(scope, evidenceId), 'GET', undefined, signal);
+    notAborted(signal);
+    const item = evidenceItem(value);
+    if (!sameId(item.id, evidenceId) || !object(value) || typeof value.content !== 'string' || new TextEncoder().encode(value.content).length > 65536) return invalid();
+    return { ...item, content: value.content };
+  }
+  async addEvidence(scope: { garageId: string; id: string }, file: { id: string; filename: string; content: string }, signal: AbortSignal) {
+    const value = await this.account.request(this.evidencePath(scope), 'POST', file, signal);
+    notAborted(signal);
+    if (!object(value) || !sameId(evidenceItem(value.item).id, file.id)) return invalid();
+  }
+  async removeEvidence(scope: { garageId: string; id: string }, evidenceId: string, signal: AbortSignal) {
+    const value = await this.account.request(this.evidencePath(scope, evidenceId), 'DELETE', undefined, signal);
+    notAborted(signal);
+    if (!object(value) || value.removed !== true) return invalid();
+  }
   async list(garageId: string, options: { vehicleId?: string; cursor?: string } = {}, signal?: AbortSignal): Promise<DiagnosticSessionPage> {
     if (!id(garageId) || options.vehicleId !== undefined && !id(options.vehicleId) || options.cursor !== undefined && !cursorValue(options.cursor)) throw new AccountApiError('invalid_input');
     notAborted(signal);

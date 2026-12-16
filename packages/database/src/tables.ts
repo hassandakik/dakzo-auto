@@ -3,7 +3,7 @@ export const identityTables = ['users', 'sessions', 'garages', 'garage_membershi
 export const tenantTables = [
   'garage_invitations', 'audit_events', 'customers', 'vehicles', 'jobs',
   'appointments', 'parts', 'stock_movements', 'estimates', 'estimate_lines',
-  'invoices', 'invoice_lines', 'payments', 'diagnostic_sessions',
+  'invoices', 'invoice_lines', 'payments', 'diagnostic_sessions', 'diagnostic_text_evidence',
   'operation_receipts', 'document_counters', 'payment_reversals',
 ] as const;
 

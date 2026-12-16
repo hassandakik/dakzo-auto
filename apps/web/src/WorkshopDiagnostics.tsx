@@ -4,6 +4,7 @@ import { decodeObdQuery, diagnosticDate, diagnosticDisplayText, diagnosticFaultG
 import type { DiagnosticTextKey } from '@dakzo/core';
 import { AccountApiError } from './account-client';
 import { DiagnosticsApi } from './diagnostics-client';
+import { DiagnosticEvidence } from './DiagnosticEvidence';
 import { DiagnosticComparison } from './DiagnosticComparison';
 import { diagnosticReport, reportLabels } from './diagnostic-report';
 import { vehicleServiceTimeline } from './vehicle-service-timeline';
@@ -106,7 +107,7 @@ export default function WorkshopDiagnostics({ api, data, locale }: { api: Diagno
         <div className="diagnostics-details" data-testid="diagnostics-result" aria-live="polite">
           {selectedId && (!chosen || chosen.phase === 'loading') && <section className="panel diagnostics-intro"><p role="status">{t('loading')}</p></section>}
           {chosen?.error && <div className="workshop-notice is-error" role="alert">{t(chosen.error)}</div>}
-          {chosen?.session && <><DiagnosticComparison key={selection} session={chosen.session} sessions={visible?.sessions ?? []} locale={locale} api={api}/><SavedDiagnostic key={selection} session={chosen.session} locale={locale} data={data} api={api}/></>}
+          {chosen?.session && <><DiagnosticComparison key={selection} session={chosen.session} sessions={visible?.sessions ?? []} locale={locale} api={api}/><SavedDiagnostic key={selection} session={chosen.session} locale={locale} data={data} api={api}/><DiagnosticEvidence key={selection} api={api} data={data} session={chosen.session} locale={locale}/></>}
           {!selectedId && visible?.sessions.length ? <section className="panel diagnostics-intro"><h2>{t('result')}</h2><p>{t('view')}</p><p>{t('observationHelp')}</p></section> : null}
         </div>
       </div>

@@ -31,11 +31,11 @@ test('native-session upgrade preserves web tokens and enforces immutable transpo
     await legacy.query('INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)', [sessionId, userId, hash, expiry]);
     await admin.query(`CREATE ROLE "${role}" LOGIN PASSWORD ${pg.escapeLiteral(password)} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
     roleCreated = true;
-    await grantRuntimePrivileges(legacy, role);
     url.username = role; url.password = password;
     runtime = new Database(url.href);
-    await assert.rejects(runtime.assertRuntimeRole(), /Session transport protection is incomplete/);
-    assert.deepEqual((await runMigrations(legacy)).applied, ['003']);
+    await assert.rejects(runtime.assertRuntimeRole(), /Tenant schema is incomplete/);
+    assert.deepEqual((await runMigrations(legacy)).applied, ['003', '004']);
+    await grantRuntimePrivileges(legacy, role);
     await runtime.assertRuntimeRole();
     const retained = await runtime.query<{ id: string; token_hash: string; transport: string; expires_at: Date }>('SELECT id, token_hash, transport, expires_at FROM sessions WHERE id = $1', [sessionId]);
     assert.deepEqual(retained.rows, [{ id: sessionId, token_hash: hash, transport: 'web', expires_at: expiry }]);
@@ -46,7 +46,7 @@ test('native-session upgrade preserves web tokens and enforces immutable transpo
     await assert.rejects(runtime.query("INSERT INTO sessions (user_id, token_hash, expires_at, transport) VALUES ($1, $2, $3, 'unknown')", [userId, randomBytes(32).toString('hex'), expiry]), hasCode('23514'));
     assert.equal((await runtime.query('DELETE FROM sessions WHERE id = $1', [native.rows[0]!.id])).rowCount, 1);
     await legacy.query('ALTER TABLE sessions DISABLE TRIGGER sessions_transport_immutable');
-    await assert.rejects(runtime.assertRuntimeRole(), /Session transport protection is incomplete/);
+    await assert.rejects(runtime.assertRuntimeRole(), /Tenant schema is incomplete/);
     await legacy.query('ALTER TABLE sessions ENABLE TRIGGER sessions_transport_immutable');
     await runtime.assertRuntimeRole();
     assert.deepEqual((await runMigrations(legacy)).applied, []);
