@@ -1,0 +1,17 @@
+{
+  "name": "@dakzo/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --watch src/index.ts",
+    "start": "node --env-file-if-exists=../../.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "test:db": "node --test test/database/*.test.ts"
+  },
+  "dependencies": {
+    "@dakzo/core": "0.1.0",
+    "@dakzo/database": "0.1.0"
+  }
+}

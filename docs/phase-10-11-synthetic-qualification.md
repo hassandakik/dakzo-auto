@@ -1,0 +1,16 @@
+# Phase 10/11 synthetic browser and recovery qualification
+
+Candidate: integrated development branch commit `97455ceed8670e633b25ceac453af5a9dc1e37ff`; fixture was run from local integration commit `afd4a99b7dec5d0f4cd19f26cac49b39b1a65e2f` (tree `f182689728e07c72665643ba346c7a517df2f371`). No production or staging service was used.
+
+- Chromium exercised an authenticated garage owner and a separately invited technician against the actual API and compiled UI using synthetic data. Owner setup accepted keyboard focus and Enter, navigated to Customers, and rendered the Arabic heading and RTL document direction. The technician saw their workshop without owner setup; an unrelated garage request returned 404.
+- Embedded PostgreSQL applied four migrations. The rehearsal wrote synthetic invoice and payment totals of 25,000 and 5,000 cents and six stock units, created a compressed checkpoint archive, loaded it into a fresh database, and rechecked exact totals, memberships, migration metadata and source/target isolation. The new post-backup source record did not appear in the restore and remained in the source. The recorded archive was 4,900,620 bytes; that size is not a stability requirement.
+- A separate native PostgreSQL 17.5 server with 17.12 client tools qualified `pg_dump` and `pg_restore` on the same candidate migrations. A randomized loopback port and temporary SCRAM password avoided using external or existing databases. The restored fixture matched two garage snapshots (each invoice 12,500 cents, payment 2,500 cents, 3 stock units), rejected a cross-garage payment, and left the source's post-backup sentinel intact and out of the restore. Dump and restore completed below the command's one-second timing granularity. The two databases and private proof files were transient.
+- Neither fixture qualifies encrypted persistent storage, preserved grants/owners, off-host recovery, infrastructure RTO/RPO, assistive-technology acceptance, or an actual workshop pilot. No staging or production service was started. The provider returned no run for the earlier native rehearsal branch; these are local native results, not CI.
+
+## Internal release gates still open
+
+Existing Android/iPhone simulator acceptance and JS bundle exports use a smoke/test build and do not produce signed iOS/Android release artifacts or verify installation. The repository has no configured release deployment. A candidate still needs both signed release builds, an approved HTTPS test origin and restore/rollback against a representative isolated environment, independent alert and account recovery drills, and explicit release approval. No release signing keys, billing credentials or customer data were used.
+
+## Reproduce
+
+Build web assets for the candidate (`npm run build`). Use a disposable directory or a separate tool environment for this optional proof to keep product dependencies untouched. Copy `scripts/acceptance-test/synthetic-pilot-recovery.mjs` there and install `@electric-sql/pglite@0.6.3` and `playwright-core@1.66.0` in that directory. Run `DAKZO_CHROMIUM=/path/to/chromium node synthetic-pilot-recovery.mjs /absolute/path/to/candidate`. The proof uses its own in-memory synthetic database and browser request interception; it requires no server listener, billing account, or customer records.

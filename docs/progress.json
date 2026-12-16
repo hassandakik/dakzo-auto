@@ -1,0 +1,89 @@
+{
+  "updatedOn": "2026-12-16",
+  "phases": [
+    {
+      "id": 1,
+      "title": "Application foundation and workshop prototype",
+      "status": "complete",
+      "deliverable": "Web and mobile starters, three languages, shared calculations, explicit simulation and passing CI.",
+      "completion": "Completed in the initial foundation commit."
+    },
+    {
+      "id": 2,
+      "title": "Garage accounts, roles and database",
+      "status": "complete",
+      "deliverable": "Persistent accounts and sessions, garage membership, permissions, PostgreSQL migrations and tested data isolation.",
+      "completion": "Completed after 57 logic/client/setup tests, 28 real PostgreSQL tests, eight browser workflow checks and successful GitHub CI on implementation commit 80835f8 (run 49266058881)."
+    },
+    {
+      "id": 3,
+      "title": "Persistent garage operations",
+      "status": "complete",
+      "deliverable": "Connect customers, vehicles, appointments, jobs, estimates, invoices, payments and stock to the authenticated database.",
+      "completion": "Completed after 77 logic/client/setup tests, 59 real PostgreSQL tests, 18 browser acceptance checks and successful GitHub CI on implementation commit 3ebc9b1 (run 49276425312)."
+    },
+    {
+      "id": 4,
+      "title": "Mobile accounts and local records",
+      "status": "complete",
+      "deliverable": "Signed-in iPhone and Android workflows with structured local storage and offline operation states.",
+      "completion": "Completed after 125 logic/client/setup tests, 74 real PostgreSQL tests, successful standard CI and native Android/iPhone acceptance on implementation commit 7b5e587 (native run 49301280062). Each platform passed 14 SecureStore/SQLCipher/account/offline/restart checks, independent server verification and its complete native UI flow. Physical-phone pilot work remains Phase 10."
+    },
+    {
+      "id": 5,
+      "title": "Real diagnostic adapter connection",
+      "status": "paused",
+      "deliverable": "Bluetooth connection, command framing, reconnect handling and adapter identification.",
+      "completion": "Software verification passed, including standard CI and native Android/iPhone acceptance. Physical acceptance is unexecuted because no adapter has been purchased: test the planned CX with an iPhone, Android phone and exact recorded vehicle configurations. Owner paused this hardware gate until the OBDLink CX is purchased. Later phases may proceed independently without claiming vehicle validation."
+    },
+    {
+      "id": 6,
+      "title": "Validated diagnostic engine",
+      "status": "paused",
+      "deliverable": "Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.",
+      "completion": "The standard-emissions diagnostic engine is implemented. Native run 49656102388 on 0a178b0 passed the full Android and iPhone simulator UI flows, all 21 iPhone native checks and independent PostgreSQL verification. The physical OBDLink CX and reference-scan comparison remain unexecuted, with zero qualified vehicle configurations. Owner paused this hardware gate until the OBDLink CX is purchased. Later phases may proceed independently without claiming vehicle validation."
+    },
+    {
+      "id": 7,
+      "title": "Diagnostic reports and service history",
+      "status": "complete",
+      "deliverable": "Shareable reports, attachments, before-and-after results and a complete service timeline.",
+      "completion": "Verified the signed-in web workflow: EN/FR/AR report generation, same-vehicle comparison, persisted service timeline and private UTF-8 text evidence with authorization, replay and audit controls. Signed-in Chromium passed using the real API handlers and isolated migrated in-process PostgreSQL. Native attachments and other file formats are outside this web milestone."
+    },
+    {
+      "id": 8,
+      "title": "Individually verified coding functions",
+      "status": "in_progress",
+      "deliverable": "Supported coding operations for specific tested vehicle and module configurations.",
+      "completion": "Synthetic eligibility requires exact configuration, named review and recovery evidence. No live coding operation is enabled or physically qualified."
+    },
+    {
+      "id": 9,
+      "title": "Automatic offline synchronization",
+      "status": "in_progress",
+      "deliverable": "Multi-device synchronization, version handling, conflict resolution and retry-safe records.",
+      "completion": "Explicitly submitted customer drafts and notes-only edits to existing vehicles replay on reconnect with stable operation identity; mobile controller and native PostgreSQL checks cover permissions, conflicts and retries. Other vehicle fields, additional modules, payments, stock, OS background and physical multi-device qualification remain open."
+    },
+    {
+      "id": 10,
+      "title": "Owner and technician pilot",
+      "status": "in_progress",
+      "deliverable": "Real workshop trials, vehicle checks, accessibility review and feedback fixes.",
+      "completion": "Synthetic signed-in Chromium owner and technician workshop acceptance passed; in-app keyboard focus, Arabic/RTL, role-specific setup and garage isolation were checked. Real workshop, physical devices and broader accessibility remain open."
+    },
+    {
+      "id": 11,
+      "title": "Internal release and operations",
+      "status": "in_progress",
+      "deliverable": "Release builds, deployment preparation, backup recovery, monitoring and account recovery.",
+      "completion": "Embedded recovery and authenticated loopback native PostgreSQL pg_dump/pg_restore passed on synthetic garages with reconciled balances and scope denial. Signed builds, representative staging recovery, operational rehearsals and release approval are open."
+    },
+    {
+      "id": 12,
+      "title": "Commercial garage onboarding",
+      "status": "in_progress",
+      "deliverable": "Garage subscriptions, onboarding, support processes and a published compatibility catalog.",
+      "completion": "Owner-only setup and private local support-summary preparation are browser-qualified. A summary is only downloaded, never submitted. Actual sandbox billing, live support drills, published compatibility and launch authorization are open."
+    }
+  ]
+}

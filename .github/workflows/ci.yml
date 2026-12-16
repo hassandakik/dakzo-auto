@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, PostgreSQL tests and web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-postgres
+          POSTGRES_DB: dakzo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dakzo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:ci-only-postgres@127.0.0.1:5432/dakzo_test
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Verify phase progress files
+        run: npm run progress:check
+      - name: Typecheck workspaces
+        run: npm run typecheck
+      - name: Test domain, accounts and workshop clients
+        run: npm test
+      - name: Test PostgreSQL, permissions and workshop transactions
+        run: npm run test:db
+      - name: Build web application
+        run: npm run build
+      - name: Export Android and iOS application bundles
+        run: npm run export:platforms --workspace @dakzo/mobile

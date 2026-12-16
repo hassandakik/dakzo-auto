@@ -1,0 +1,570 @@
+appId: com.dakzo.auto.smoke
+---
+# Storage acceptance has completed and signed out before this real UI flow starts.
+# Acknowledged taps can leave the language unchanged on iOS. Require the selected
+# state, with at most one repeat of this idempotent setting. Generic hierarchy
+# changes do not prove selection; the translated content assertions remain below.
+# iOS can report clipped scroll children as visible beneath the fixed header.
+# Workspace targets must sit below the visible scroll area’s top edge. Confirm
+# the selected tab after navigation; only idempotent tab selection can repeat
+# once, never a data-changing action.
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: language-fr
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: language-fr
+          selected: true
+- assertVisible: "Se connecter"
+- takeScreenshot: french-authentication
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: language-ar
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: language-ar
+          selected: true
+- assertVisible: "تسجيل الدخول"
+- takeScreenshot: arabic-authentication
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: language-en
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: language-en
+          selected: true
+- tapOn:
+    id: auth-email
+# Wait for the first controlled-input update before XCTest's faster text batch.
+- inputText: "n"
+- assertVisible:
+    id: auth-email
+    text: "^n$"
+- inputText: "ative-smoke-${PLATFORM}@example.test"
+- assertVisible:
+    id: auth-email
+    text: "^native-smoke-${PLATFORM}@example\\.test$"
+# Use the app's explicit single-line Done/blur behavior instead of heuristic swipes.
+- pressKey: Enter
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: "^(Return|Done|UIKeyboardLayoutStar.*)$"
+          timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: auth-password
+    direction: DOWN
+- tapOn:
+    id: auth-password
+# Let the controlled secure field settle before the remaining XCTest batch.
+- inputText: "F"
+- waitForAnimationToEnd:
+    timeout: 3000
+- inputText: "ictional-native-smoke-password-2026"
+- pressKey: Enter
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: "^(Return|Done|UIKeyboardLayoutStar.*)$"
+          timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: auth-submit
+      below:
+        id: mobile-auth
+    direction: DOWN
+- assertVisible:
+    id: auth-submit
+    enabled: true
+- takeScreenshot: authentication-ready
+- tapOn:
+    id: auth-submit
+    enabled: true
+    below:
+      id: mobile-auth
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: mobile-workspace
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: nav-adapter
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-adapter
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-adapter
+          below:
+            id: mobile-workspace
+          selected: true
+- scrollUntilVisible:
+    element:
+      id: adapter-screen
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- assertVisible:
+    id: adapter-screen
+    below:
+      id: mobile-workspace
+- scrollUntilVisible:
+    element:
+      id: adapter-scan
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- assertVisible:
+    id: adapter-scan
+    below:
+      id: mobile-workspace
+- takeScreenshot: adapter-connection-idle
+# Do not request a real radio scan in simulator acceptance. The native bridge
+# probe runs in the fixture; physical pairing remains a separate evidence gate.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-diagnostics
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-diagnostics
+          below:
+            id: mobile-workspace
+          selected: true
+- scrollUntilVisible:
+    element:
+      id: diagnostics-capture
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- assertVisible:
+    id: diagnostics-capture
+    below:
+      id: mobile-workspace
+- takeScreenshot: diagnostics-capture-controls
+- scrollUntilVisible:
+    element:
+      id: diagnostics-refresh
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- tapOn:
+    id: diagnostics-refresh
+    below:
+      id: mobile-workspace
+# Refresh inserts the full retained result before history. The small Android
+# viewport needs about 15 normal swipes (~40 seconds) to reach the saved row.
+# Keep the default 100% visibility setting and finite scroll budgets. The runner
+# caps the complete flow at 420 seconds on Android and 1200 seconds on iOS.
+- scrollUntilVisible:
+    element:
+      id: diagnostics-view-0
+      below:
+        id: mobile-workspace
+    direction: DOWN
+    timeout: 180000
+- tapOn:
+    id: diagnostics-view-0
+    below:
+      id: mobile-workspace
+- scrollUntilVisible:
+    element:
+      id: diagnostics-fixture
+      text: "TEST FIXTURE · simulated evidence"
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
+- assertVisible:
+    id: diagnostics-fixture
+    below:
+      id: mobile-workspace
+- assertVisible:
+    text: "TEST FIXTURE · simulated evidence"
+    below:
+      id: mobile-workspace
+- takeScreenshot: diagnostics-fixture-summary
+- scrollUntilVisible:
+    element:
+      text: "P0171"
+      below:
+        id: mobile-workspace
+    direction: DOWN
+    timeout: 180000
+- assertVisible:
+    text: "P0171"
+    below:
+      id: mobile-workspace
+- takeScreenshot: diagnostics-ecu-faults
+# Leave the scrolled result before selecting a language, then revisit it.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: language-fr
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: language-fr
+          selected: true
+# The fixed language header does not move the content. Reset to a content
+# anchor before finding the translated result, whose height can change.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
+- scrollUntilVisible:
+    element:
+      id: diagnostics-fixture
+      text: "DONNÉES DE TEST · observations simulées"
+      below:
+        id: mobile-workspace
+    direction: DOWN
+    timeout: 180000
+- assertVisible:
+    text: "DONNÉES DE TEST · observations simulées"
+    below:
+      id: mobile-workspace
+- takeScreenshot: diagnostics-french-result
+# Leave the scrolled result before selecting a language, then revisit it.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: language-ar
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: language-ar
+          selected: true
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
+- scrollUntilVisible:
+    element:
+      id: diagnostics-fixture
+      text: "بيانات اختبار · قراءات محاكاة"
+      below:
+        id: mobile-workspace
+    direction: DOWN
+    timeout: 180000
+- assertVisible:
+    text: "بيانات اختبار · قراءات محاكاة"
+    below:
+      id: mobile-workspace
+- takeScreenshot: diagnostics-arabic-result
+# Leave the scrolled result before selecting a language, then revisit it.
+- scrollUntilVisible:
+    element:
+      id: nav-diagnostics
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: language-en
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: language-en
+          selected: true
+- scrollUntilVisible:
+    element:
+      id: nav-customers
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 180000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          selected: true
+- takeScreenshot: customers
+- scrollUntilVisible:
+    element:
+      id: work-offline
+      below:
+        id: mobile-workspace
+    direction: UP
+- tapOn:
+    id: work-offline
+    below:
+      id: mobile-workspace
+    retryTapIfNoChange: false
+# The header can scroll above the Offline button. Navigate to the status
+# itself, then assert the actual rendered state independently of locale.
+- scrollUntilVisible:
+    element:
+      id: records-status-offline
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 15000
+- assertVisible:
+    id: records-status-offline
+    below:
+      id: mobile-workspace
+- scrollUntilVisible:
+    element:
+      id: add-customers
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- tapOn:
+    id: add-customers
+    below:
+      id: mobile-workspace
+- tapOn:
+    id: field-displayName
+- inputText: "N"
+- assertVisible:
+    id: field-displayName
+    text: "^N$"
+- inputText: "ative UI customer"
+- assertVisible:
+    id: field-displayName
+    text: "^Native UI customer$"
+- pressKey: Enter
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: "^(Return|Done|UIKeyboardLayoutStar.*)$"
+          timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: save-local
+    direction: DOWN
+- tapOn:
+    id: save-local
+- scrollUntilVisible:
+    element:
+      id: nav-drafts
+      below:
+        id: mobile-workspace
+    direction: UP
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          selected: true
+- scrollUntilVisible:
+    element:
+      id: draft-review-first
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- tapOn:
+    id: draft-review-first
+    below:
+      id: mobile-workspace
+- scrollUntilVisible:
+    element:
+      id: queue-sync-draft
+    direction: DOWN
+- tapOn:
+    id: queue-sync-draft
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible:
+      id: queue-sync-draft
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: records-refresh
+      below:
+        id: mobile-workspace
+    direction: UP
+- tapOn:
+    id: records-refresh
+    below:
+      id: mobile-workspace
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      text: "Saved to the garage."
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: records-status-online
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 15000
+- assertVisible:
+    id: records-status-online
+    below:
+      id: mobile-workspace
+- scrollUntilVisible:
+    element:
+      id: nav-customers
+      below:
+        id: mobile-workspace
+    direction: UP
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-customers
+          below:
+            id: mobile-workspace
+          selected: true
+- scrollUntilVisible:
+    element:
+      text: "Native UI customer"
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: nav-vehicles
+      below:
+        id: mobile-workspace
+    direction: UP
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-vehicles
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-vehicles
+          below:
+            id: mobile-workspace
+          selected: true
+- takeScreenshot: vehicles
+- scrollUntilVisible:
+    element:
+      id: nav-jobs
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-jobs
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-jobs
+          below:
+            id: mobile-workspace
+          selected: true
+- takeScreenshot: jobs
+- scrollUntilVisible:
+    element:
+      id: nav-drafts
+      below:
+        id: mobile-workspace
+    direction: DOWN
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          enabled: true
+          retryTapIfNoChange: false
+      - assertVisible:
+          id: nav-drafts
+          below:
+            id: mobile-workspace
+          selected: true
+- takeScreenshot: local-records
