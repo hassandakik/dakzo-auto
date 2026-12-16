@@ -105,7 +105,9 @@ describe('append-only diagnostic evidence over HTTP and PostgreSQL', { concurren
 
   test('text evidence replays once, scopes read and remove to the capture, and keeps a content-free audit', async () => {
     const first = upload();
-    const otherCar = upload(capture({ vehicle: { ...capture().vehicle, id: secondVehicleId }, jobId: otherJobId }));
+    const evidenceCustomer = await workshop(owner, garageId, 'customers', { displayName: 'Fictional evidence test customer' });
+    const evidenceVehicle = await workshop(owner, garageId, 'vehicles', { customerId: evidenceCustomer, make: 'Fixture', model: 'Evidence test only', modelYear: 2021 });
+    const otherCar = upload(capture({ vehicle: { id: evidenceVehicle, make: 'Fixture', model: 'Evidence test only', modelYear: 2021, vin: null }, jobId: null }));
     for (const request of [first, otherCar]) assert.equal((await owner.call('POST', path(), request)).status, 201);
     const collection = path() + '/' + first.capture.id + '/evidence';
     const foreignCarCollection = path() + '/' + otherCar.capture.id + '/evidence';
