@@ -1,6 +1,15 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { MobileController } from '../../../mobile/src/mobile-controller.ts';
+import { MobileApi } from '../../../mobile/src/mobile-api.ts';
+import type { MobileCredential, MobileFetch } from '../../../mobile/src/mobile-api.ts';
+import { MobileLocalStore } from '../../../mobile/src/storage/index.ts';
+import type { SqliteDriver, SqlValue } from '../../../mobile/src/storage/index.ts';
 import { request as httpRequest } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -116,6 +125,98 @@ describe('native accounts retain independent protected sessions', { concurrency:
           await client.query(`DROP ROLE "${role}"`);
         });
       } finally { await admin.close(); }
+    }
+  });
+
+  test('offline customer draft survives a lost real receipt and cannot replay across garages', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dakzo-api-offline-'));
+    let credential: MobileCredential | null = null;
+    let offline = false;
+    const requests: string[] = [];
+    let loseReceipt = true;
+    const fetcher: MobileFetch = async (url, options) => {
+      if (offline) throw new Error('Synthetic device disconnected');
+      const result = await fetch(url, options);
+      if (options.method === 'POST' && new URL(url).pathname.endsWith('/workshop/customers')) {
+        requests.push(options.body!);
+        if (result.ok && loseReceipt) {
+          loseReceipt = false;
+          await result.arrayBuffer();
+          throw new Error('Synthetic interruption after real commit');
+        }
+      }
+      return result;
+    };
+    const createController = () => new MobileController({
+      allowDevelopmentHttp: true, now: () => now.getTime(),
+      apiFactory: address => new MobileApi(address, fetcher, () => now.getTime(), true),
+      vault: {
+        async readPreferences() { return { origin: base, locale: 'en' }; },
+        async savePreferences() {},
+        async readCredential() { return credential; },
+        async saveCredential(value) { credential = value; },
+        async removeCredential() { credential = null; },
+      },
+      stores: {
+        async open(identity) {
+          const scope = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+          const sqlite = new DatabaseSync(join(directory, scope + '.db'));
+          const driver: SqliteDriver = {
+            exec: async sql => { sqlite.exec(sql); },
+            run: async (sql, params = []) => {
+              const result = sqlite.prepare(sql).run(...params);
+              return { changes: Number(result.changes), lastInsertRowId: Number(result.lastInsertRowid) };
+            },
+            all: async <T extends Record<string, unknown>>(sql: string, params: readonly SqlValue[] = []) => sqlite.prepare(sql).all(...params) as T[],
+            close: async () => { sqlite.close(); },
+          };
+          const store = new MobileLocalStore(identity, driver, { now: () => now, randomUUID });
+          await store.initialize();
+          return store;
+        },
+        async forget() {},
+      },
+    });
+    const controller = createController();
+    const resumed = createController();
+    const observer = new Client(base);
+    const foreign = new Client(base);
+    try {
+      const registration = registerBody('offline-sync');
+      await controller.start();
+      await controller.register({ ...registration, locale: 'en' });
+      const scopedGarage = controller.getState().selectedGarageId!;
+      assert(scopedGarage);
+      assert.equal((await observer.call('POST', route('login'), { email: registration.email, password })).response.status, 200);
+      const foreignRegistration = await foreign.call('POST', route('register'), registerBody('offline-foreign'));
+      assert.equal(foreignRegistration.response.status, 201);
+      offline = true;
+      await controller.refresh();
+      const draft = await controller.saveDraft({ garageId: scopedGarage, entity: 'customers', kind: 'create', values: { displayName: 'Fictional reconnect customer' } });
+      await controller.queueCustomerDraft(draft.id);
+      await controller.dispose();
+      await resumed.start();
+      assert.equal(resumed.getState().phase, 'offline');
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'ready');
+      offline = false;
+      await resumed.syncPendingCustomerDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'uncertain');
+      const path = `/api/v1/garages/${scopedGarage}/workshop/customers`;
+      const denied = await foreign.call('POST', path, JSON.parse(requests[0]!));
+      assert([403, 404].includes(denied.response.status), String(denied.response.status));
+      await resumed.syncPendingCustomerDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'applied');
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.result?.replayed, true);
+      assert.deepEqual(requests, [requests[0], requests[0]]);
+      const verified = await observer.call('GET', `/api/v1/garages/${scopedGarage}/workshop`);
+      assert.equal(verified.response.status, 200);
+      const snapshot = verified.payload as unknown as WorkshopSnapshot;
+      assert.equal(snapshot.customers.filter(row => row.displayName === 'Fictional reconnect customer').length, 1);
+      assert.equal(snapshot.history.events.filter(event => event.action === 'customers.created').length, 1);
+    } finally {
+      await controller.dispose();
+      await resumed.dispose();
+      await rm(directory, { recursive: true, force: true });
     }
   });
 
