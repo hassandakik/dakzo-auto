@@ -1,5 +1,5 @@
 {
-  "updatedOn": "2026-12-15",
+  "updatedOn": "2026-12-16",
   "phases": [
     {
       "id": 1,
@@ -32,21 +32,21 @@
     {
       "id": 5,
       "title": "Real diagnostic adapter connection",
-      "status": "in_progress",
+      "status": "paused",
       "deliverable": "Bluetooth connection, command framing, reconnect handling and adapter identification.",
-      "completion": "Software verification passed, including standard CI and native Android/iPhone acceptance. Physical acceptance is unexecuted because no adapter has been purchased: test the planned CX with an iPhone, Android phone and exact recorded vehicle configurations."
+      "completion": "Software verification passed, including standard CI and native Android/iPhone acceptance. Physical acceptance is unexecuted because no adapter has been purchased: test the planned CX with an iPhone, Android phone and exact recorded vehicle configurations. Owner paused this hardware gate until the OBDLink CX is purchased. Later phases may proceed independently without claiming vehicle validation."
     },
     {
       "id": 6,
       "title": "Validated diagnostic engine",
-      "status": "in_progress",
+      "status": "paused",
       "deliverable": "Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.",
-      "completion": "The standard-emissions diagnostic engine is implemented. Native run 49656102388 on 0a178b0 passed the full Android and iPhone simulator UI flows, all 21 iPhone native checks and independent PostgreSQL verification. The physical OBDLink CX and reference-scan comparison remain unexecuted, with zero qualified vehicle configurations."
+      "completion": "The standard-emissions diagnostic engine is implemented. Native run 49656102388 on 0a178b0 passed the full Android and iPhone simulator UI flows, all 21 iPhone native checks and independent PostgreSQL verification. The physical OBDLink CX and reference-scan comparison remain unexecuted, with zero qualified vehicle configurations. Owner paused this hardware gate until the OBDLink CX is purchased. Later phases may proceed independently without claiming vehicle validation."
     },
     {
       "id": 7,
       "title": "Diagnostic reports and service history",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Shareable reports, attachments, before-and-after results and a complete service timeline.",
       "completion": "Verify report accuracy, language output, access permissions and retained evidence."
     },

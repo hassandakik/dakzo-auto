@@ -4,6 +4,7 @@ import { decodeObdQuery, diagnosticDate, diagnosticDisplayText, diagnosticFaultG
 import type { DiagnosticTextKey } from '@dakzo/core';
 import { AccountApiError } from './account-client';
 import { DiagnosticsApi } from './diagnostics-client';
+import { diagnosticReport, reportLabels } from './diagnostic-report';
 import './diagnostics.css';
 
 type PageState = { scope: string; phase: 'loading' | 'ready' | 'error'; sessions: DiagnosticSession[]; cursor: string | null; error: DiagnosticTextKey | null };
@@ -91,7 +92,7 @@ export default function WorkshopDiagnostics({ api, data, locale }: { api: Diagno
         <div className="diagnostics-details" data-testid="diagnostics-result" aria-live="polite">
           {selectedId && (!chosen || chosen.phase === 'loading') && <section className="panel diagnostics-intro"><p role="status">{t('loading')}</p></section>}
           {chosen?.error && <div className="workshop-notice is-error" role="alert">{t(chosen.error)}</div>}
-          {chosen?.session && <SavedDiagnostic session={chosen.session} locale={locale} data={data}/>}
+          {chosen?.session && <SavedDiagnostic key={selection} session={chosen.session} locale={locale} data={data} api={api}/>}
           {!selectedId && visible?.sessions.length ? <section className="panel diagnostics-intro"><h2>{t('result')}</h2><p>{t('view')}</p><p>{t('observationHelp')}</p></section> : null}
         </div>
       </div>
@@ -100,7 +101,30 @@ export default function WorkshopDiagnostics({ api, data, locale }: { api: Diagno
   </div>;
 }
 
-function SavedDiagnostic({ session, locale, data }: { session: DiagnosticSession; locale: Locale; data: WorkshopSnapshot }) {
+function SavedDiagnostic({ session, locale, data, api }: { session: DiagnosticSession; locale: Locale; data: WorkshopSnapshot; api: DiagnosticsApi }) {
+  const pending = useRef<AbortController | null>(null);
+  const [reportState, setReportState] = useState<'ready' | 'saving' | 'error'>('ready');
+  useEffect(() => () => pending.current?.abort(), []);
+  const saveReport = async () => {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setReportState('saving');
+    try {
+      // Recheck server permissions instead of exporting from a possibly stale cached result.
+      const fresh = await api.read(data.garageId, session.id, controller.signal);
+      if (controller.signal.aborted) return;
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(new Blob([diagnosticReport(fresh, locale)], { type: 'text/plain;charset=utf-8' }));
+      try {
+        link.href = url;
+        link.download = 'dakzo-diagnostic-report.txt';
+        link.click();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      setReportState('ready');
+    } catch { if (!controller.signal.aborted) setReportState('error'); }
+    finally { pending.current = null; }
+  };
   const capture = session.capture; const summary = summarizeObdCapture(capture);
   const t = (key: DiagnosticTextKey, values?: Record<string, string | number>) => diagnosticText(locale, key, values);
   const vinKeys: Record<typeof summary.vinAssociation.status, DiagnosticTextKey> = { matches: 'vinMatches', mismatch: 'vinMismatch', conflicting: 'vinConflicting', not_recorded: 'vinNotRecorded', not_reported: 'vinNotReported' };
@@ -110,6 +134,8 @@ function SavedDiagnostic({ session, locale, data }: { session: DiagnosticSession
       {capture.source === 'fixture' && <div className="workshop-notice is-warning" data-testid="diagnostics-fixture"><div><strong>{t('fixture')}</strong><p>{t('fixtureHelp')}</p></div></div>}
       {capture.issue && <div className="workshop-notice is-warning"><p>{t(diagnosticIssueKey(capture.issue))}</p></div>}
       <h3 dir="auto">{diagnosticVehicleLabel(capture.vehicle)}</h3><dl className="diagnostics-metadata"><div><dt>{t('startedAt')}</dt><dd>{diagnosticDate(capture.startedAt, locale)}</dd></div><div><dt>{t('endedAt')}</dt><dd>{diagnosticDate(capture.endedAt, locale)}</dd></div><div><dt>{t('capturedBy')}</dt><dd dir="auto">{diagnosticDisplayText(session.capturedByName)}</dd></div><div><dt>{t('receivedAt')}</dt><dd>{diagnosticDate(session.receivedAt, locale)}</dd></div><div><dt>{t('protocol')}</dt><dd>{diagnosticProtocolText(locale, capture.protocol)}</dd></div><div><dt>{t('adapter')}</dt><dd><bdi>{capture.adapter.model}</bdi></dd></div><div><dt>{t('firmware')}</dt><dd><bdi>{diagnosticDisplayText(capture.adapter.firmware)}</bdi></dd></div><div><dt>{t('job')}</dt><dd dir="auto">{job ? diagnosticDisplayText(job.reference) : capture.jobId ?? t('noJob')}</dd></div></dl><p>{t('observationHelp')}</p>
+      <button type="button" className="button secondary" onClick={() => void saveReport()} disabled={reportState === 'saving'} data-testid="diagnostics-download">{reportLabels[locale].save}</button>
+      {reportState === 'error' && <p role="alert">{reportLabels[locale].error}</p>}
     </section>
     <section className="panel diagnostics-vin" data-testid="diagnostics-vin"><h3>{t('vin')}</h3><div className={'workshop-notice ' + (['mismatch', 'conflicting'].includes(summary.vinAssociation.status) ? 'is-warning' : '')}><p>{t(vinKeys[summary.vinAssociation.status])}</p></div><dl className="diagnostics-metadata"><div><dt>{t('selectedVin')}</dt><dd><bdi>{summary.vinAssociation.selectedVin ?? t('notRecorded')}</bdi></dd></div>{summary.vinAssociation.reportedVins.map(item => <div key={item.ecuId}><dt>{t('reportedVin')} · <bdi>{item.ecuId}</bdi></dt><dd><bdi>{item.vin}</bdi></dd></div>)}</dl></section>
     {!summary.ecus.length && <div className="workshop-notice is-warning"><p>{t('noEcus')}</p></div>}

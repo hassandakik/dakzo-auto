@@ -2,7 +2,7 @@
 
 ![DAKZO Auto phase progress](progress.svg)
 
-**4 of 12 phases complete · 8 remaining.** 2 currently in progress. Updated 2026-12-15.
+**4 of 12 phases complete · 8 remaining.** 1 currently in progress; 2 paused. Updated 2026-12-16.
 
 These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
 
@@ -12,9 +12,9 @@ These delivery phases group the original research and design topics in [the prod
 | 2 | Garage accounts, roles and database | Complete |
 | 3 | Persistent garage operations | Complete |
 | 4 | Mobile accounts and local records | Complete |
-| 5 | Real diagnostic adapter connection | In progress |
-| 6 | Validated diagnostic engine | In progress |
-| 7 | Diagnostic reports and service history | Planned |
+| 5 | Real diagnostic adapter connection | Paused |
+| 6 | Validated diagnostic engine | Paused |
+| 7 | Diagnostic reports and service history | In progress |
 | 8 | Individually verified coding functions | Planned |
 | 9 | Automatic offline synchronization | Planned |
 | 10 | Owner and technician pilot | Planned |
@@ -51,13 +51,13 @@ Signed-in iPhone and Android workflows with structured local storage and offline
 
 Bluetooth connection, command framing, reconnect handling and adapter identification.
 
-**Completion gate:** Software verification passed, including standard CI and native Android/iPhone acceptance. Physical acceptance is unexecuted because no adapter has been purchased: test the planned CX with an iPhone, Android phone and exact recorded vehicle configurations.
+**Completion gate:** Software verification passed, including standard CI and native Android/iPhone acceptance. Physical acceptance is unexecuted because no adapter has been purchased: test the planned CX with an iPhone, Android phone and exact recorded vehicle configurations. Owner paused this hardware gate until the OBDLink CX is purchased. Later phases may proceed independently without claiming vehicle validation.
 
 ### 6. Validated diagnostic engine
 
 Supported diagnostic requests, readings, fault interpretation and a vehicle coverage register.
 
-**Completion gate:** The standard-emissions diagnostic engine is implemented. Native run 49656102388 on 0a178b0 passed the full Android and iPhone simulator UI flows, all 21 iPhone native checks and independent PostgreSQL verification. The physical OBDLink CX and reference-scan comparison remain unexecuted, with zero qualified vehicle configurations.
+**Completion gate:** The standard-emissions diagnostic engine is implemented. Native run 49656102388 on 0a178b0 passed the full Android and iPhone simulator UI flows, all 21 iPhone native checks and independent PostgreSQL verification. The physical OBDLink CX and reference-scan comparison remain unexecuted, with zero qualified vehicle configurations. Owner paused this hardware gate until the OBDLink CX is purchased. Later phases may proceed independently without claiming vehicle validation.
 
 ### 7. Diagnostic reports and service history
 
