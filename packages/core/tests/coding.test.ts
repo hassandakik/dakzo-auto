@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { evaluateCodingAvailability } from '../src/index.ts'
-import type { CodingConfiguration, CodingEvidence, CodingEvidenceStatus } from '../src/index.ts'
+import type { CodingConfiguration, CodingEvidence, CodingEvidenceStatus, CodingSafeguardEvidence } from '../src/index.ts'
 
 const configuration: CodingConfiguration = {
   make: 'Example',
@@ -13,10 +13,30 @@ const configuration: CodingConfiguration = {
   softwareVersion: 'example-software-1',
 }
 
+const now = Date.parse('2026-12-16T06:00:00Z')
+const backupDigest = 'a'.repeat(64)
+const safeguards: CodingSafeguardEvidence = {
+  operationReference: 'fictional-request-1',
+  review: {
+    operationReference: 'fictional-request-1',
+    functionId: 'example-setting',
+    verificationReference: 'unit-test-fixture-only',
+    requesterReference: 'fictional-requester',
+    approverReference: 'fictional-reviewer',
+    reviewedAt: now - 1_000,
+    expiresAt: now + 10_000,
+    backupDigest,
+    recoveryDrillReference: 'fictional-drill',
+  },
+  backup: { operationReference: 'fictional-request-1', digest: backupDigest, validatedAt: now - 2_000 },
+  recovery: { operationReference: 'fictional-request-1', backupDigest, drillReference: 'fictional-drill', status: 'passed' },
+}
+
 // This fixture tests the catalog rules. It is not evidence for a real vehicle.
 function verifiedEvidence(): CodingEvidence {
   return {
     status: 'verified',
+    safeguards: structuredClone(safeguards),
     functionId: 'example-setting',
     verificationReference: 'unit-test-fixture-only',
     requestedConfiguration: { ...configuration },
@@ -88,13 +108,45 @@ describe('coding catalog eligibility', () => {
     const online = { ...verifiedEvidence(), internetRequired: true }
     assert.equal(evaluateCodingAvailability(online).reason, 'internet-required')
     assert.equal(evaluateCodingAvailability({ ...online, internetAvailable: false }).available, false)
-    assert.equal(evaluateCodingAvailability({ ...online, internetAvailable: true }).available, true)
+    assert.equal(evaluateCodingAvailability({ ...online, internetAvailable: true }, now).available, true)
   })
 
   it('reports catalog eligibility only after all evidence matches', () => {
-    const result = evaluateCodingAvailability(verifiedEvidence())
+    const result = evaluateCodingAvailability(verifiedEvidence(), now)
     assert.equal(result.available, true)
     assert.equal(result.reason, 'verified-configuration')
     assert.match(result.explanation, /separately implemented and verified vehicle interface/)
+  })
+})
+
+describe('coding qualification safeguards', () => {
+  it('blocks missing, expired, self-approved and cross-operation reviews', () => {
+    for (const fault of ['missing', 'expired', 'self', 'cross', 'other-function', 'other-verification'] as const) {
+      const evidence = verifiedEvidence()
+      const proof = evidence.safeguards!
+      if (fault === 'missing') delete evidence.safeguards
+      if (fault === 'expired') proof.review.expiresAt = now
+      if (fault === 'self') proof.review.approverReference = proof.review.requesterReference
+      if (fault === 'cross') proof.review.operationReference = 'different-operation'
+      if (fault === 'other-function') proof.review.functionId = 'different-function'
+      if (fault === 'other-verification') proof.review.verificationReference = 'different-verification'
+      assert.equal(evaluateCodingAvailability(evidence, now).reason, 'review-unconfirmed', fault)
+    }
+  })
+
+  it('blocks substituted or post-approval backup and unproven recovery', () => {
+    const evidence = verifiedEvidence()
+    const proof = evidence.safeguards!
+    proof.backup.digest = 'b'.repeat(64)
+    assert.equal(evaluateCodingAvailability(evidence, now).reason, 'backup-unconfirmed')
+    proof.backup.digest = backupDigest
+    proof.backup.validatedAt = now
+    assert.equal(evaluateCodingAvailability(evidence, now).reason, 'backup-unconfirmed')
+    proof.backup.validatedAt = now - 2_000
+    proof.recovery.status = 'simulated'
+    assert.equal(evaluateCodingAvailability(evidence, now).reason, 'recovery-unconfirmed')
+    proof.recovery.status = 'passed'
+    proof.recovery.drillReference = 'substituted'
+    assert.equal(evaluateCodingAvailability(evidence, now).reason, 'recovery-unconfirmed')
   })
 })
