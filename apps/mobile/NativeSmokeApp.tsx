@@ -151,6 +151,11 @@ function NativeAcceptance() {
       await controller.syncPendingDraft();
       const first = controller.getState().drafts.find(draft => draft.id === saved.customerDraftId)?.result;
       expect(first?.replayed === true && first.entity === 'customers', 'idempotent_retry');
+      const afterReplay = controller.getState();
+      expect(afterReplay.snapshot?.vehicles.length === 0 && afterReplay.snapshot.jobs.length === 0 &&
+        afterReplay.drafts.find(draft => draft.id === saved.vehicleDraftId)?.state === 'local' &&
+        afterReplay.drafts.find(draft => draft.id === saved.jobDraftId)?.state === 'local',
+      'reconnect_does_not_send_unqueued_records');
       const second = await controller.sendDraft(saved.vehicleDraftId);
       expect(second?.entity === 'vehicles', 'linked_vehicle_send');
       const third = await controller.sendDraft(saved.jobDraftId);
