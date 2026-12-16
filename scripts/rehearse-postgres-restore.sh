@@ -13,10 +13,14 @@ work="$(mktemp -d /tmp/dakzo-restore.XXXXXXXX)"
 trap 'pg_ctl -D "$work/data" -m immediate -w stop >/dev/null 2>&1 || :; rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-initdb -D "$work/data" -U rehearsal -A trust --encoding=UTF8 --no-locale >"$work/init.log"
-mkdir "$work/socket"
-pg_ctl -D "$work/data" -l "$work/pg.log" -o "-c listen_addresses='' -c unix_socket_directories=$work/socket -c unix_socket_permissions=0700 -p 57431" -w start >/dev/null || { cat "$work/pg.log" >&2; exit 1; }
-conn=(-h "$work/socket" -p 57431 -U rehearsal)
+port="$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
+node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))' >"$work/password"
+initdb -D "$work/data" -U rehearsal -A scram-sha-256 --pwfile="$work/password" --encoding=UTF8 --no-locale >"$work/init.log"
+printf '127.0.0.1:%s:*:rehearsal:%s\n' "$port" "$(cat "$work/password")" >"$work/pgpass"
+rm -- "$work/password"
+export PGPASSFILE="$work/pgpass"
+pg_ctl -D "$work/data" -l "$work/pg.log" -o "-h 127.0.0.1 -p $port -c unix_socket_directories=''" -w start >/dev/null || { cat "$work/pg.log" >&2; exit 1; }
+conn=(-h 127.0.0.1 -p "$port" -U rehearsal)
 run() { psql -X -v ON_ERROR_STOP=1 "${conn[@]}" "$@"; }
 createdb "${conn[@]}" fixture_source
 createdb "${conn[@]}" fixture_restore

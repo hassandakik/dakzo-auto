@@ -62,21 +62,21 @@
       "title": "Automatic offline synchronization",
       "status": "in_progress",
       "deliverable": "Multi-device synchronization, version handling, conflict resolution and retry-safe records.",
-      "completion": "Automatic reconnect replay works for explicitly queued customer drafts only, with original operation identity, permission checks and conflict handling. Broader entities, payments, stock and multi-device qualification remain open."
+      "completion": "Explicitly submitted customer drafts and notes-only edits to existing vehicles replay on reconnect with stable operation identity; mobile controller and native PostgreSQL checks cover permissions, conflicts and retries. Other vehicle fields, additional modules, payments, stock, OS background and physical multi-device qualification remain open."
     },
     {
       "id": 10,
       "title": "Owner and technician pilot",
       "status": "in_progress",
       "deliverable": "Real workshop trials, vehicle checks, accessibility review and feedback fixes.",
-      "completion": "Synthetic pilot checklist and exact-commit evidence checker are available. Live technician and workshop acceptance, physical devices and accessibility are open."
+      "completion": "Synthetic signed-in Chromium owner and technician workshop acceptance passed; in-app keyboard focus, Arabic/RTL, role-specific setup and garage isolation were checked. Real workshop, physical devices and broader accessibility remain open."
     },
     {
       "id": 11,
       "title": "Internal release and operations",
       "status": "in_progress",
       "deliverable": "Release builds, deployment preparation, backup recovery, monitoring and account recovery.",
-      "completion": "Internal release evidence gate and isolated synthetic PostgreSQL recovery script are available. Real staging recovery, deployment and release approval are open."
+      "completion": "Embedded recovery and authenticated loopback native PostgreSQL pg_dump/pg_restore passed on synthetic garages with reconciled balances and scope denial. Signed builds, representative staging recovery, operational rehearsals and release approval are open."
     },
     {
       "id": 12,

@@ -75,19 +75,19 @@ Supported coding operations for specific tested vehicle and module configuration
 
 Multi-device synchronization, version handling, conflict resolution and retry-safe records.
 
-**Completion gate:** Automatic reconnect replay works for explicitly queued customer drafts only, with original operation identity, permission checks and conflict handling. Broader entities, payments, stock and multi-device qualification remain open.
+**Completion gate:** Explicitly submitted customer drafts and notes-only edits to existing vehicles replay on reconnect with stable operation identity; mobile controller and native PostgreSQL checks cover permissions, conflicts and retries. Other vehicle fields, additional modules, payments, stock, OS background and physical multi-device qualification remain open.
 
 ### 10. Owner and technician pilot
 
 Real workshop trials, vehicle checks, accessibility review and feedback fixes.
 
-**Completion gate:** Synthetic pilot checklist and exact-commit evidence checker are available. Live technician and workshop acceptance, physical devices and accessibility are open.
+**Completion gate:** Synthetic signed-in Chromium owner and technician workshop acceptance passed; in-app keyboard focus, Arabic/RTL, role-specific setup and garage isolation were checked. Real workshop, physical devices and broader accessibility remain open.
 
 ### 11. Internal release and operations
 
 Release builds, deployment preparation, backup recovery, monitoring and account recovery.
 
-**Completion gate:** Internal release evidence gate and isolated synthetic PostgreSQL recovery script are available. Real staging recovery, deployment and release approval are open.
+**Completion gate:** Embedded recovery and authenticated loopback native PostgreSQL pg_dump/pg_restore passed on synthetic garages with reconciled balances and scope denial. Signed builds, representative staging recovery, operational rehearsals and release approval are open.
 
 ### 12. Commercial garage onboarding
 

@@ -1,6 +1,15 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { MobileController } from '../../../mobile/src/mobile-controller.ts';
+import { MobileApi } from '../../../mobile/src/mobile-api.ts';
+import type { MobileCredential, MobileFetch } from '../../../mobile/src/mobile-api.ts';
+import { MobileLocalStore } from '../../../mobile/src/storage/index.ts';
+import type { SqliteDriver, SqlValue } from '../../../mobile/src/storage/index.ts';
 import { request as httpRequest } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -116,6 +125,147 @@ describe('native accounts retain independent protected sessions', { concurrency:
           await client.query(`DROP ROLE "${role}"`);
         });
       } finally { await admin.close(); }
+    }
+  });
+
+  test('offline customer and vehicle-note drafts replay once and remain garage-scoped', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dakzo-api-offline-'));
+    let credential: MobileCredential | null = null;
+    let offline = false;
+    const requests: string[] = [];
+    let loseReceipt = true;
+    const fetcher: MobileFetch = async (url, options) => {
+      if (offline) throw new Error('Synthetic device disconnected');
+      const result = await fetch(url, options);
+      const pathname = new URL(url).pathname;
+      if ((options.method === 'POST' && pathname.endsWith('/workshop/customers')) ||
+        (options.method === 'PATCH' && /\/workshop\/vehicles\/[a-f0-9-]+$/.test(pathname))) {
+        requests.push(options.body!);
+        if (result.ok && loseReceipt) {
+          loseReceipt = false;
+          await result.arrayBuffer();
+          throw new Error('Synthetic interruption after real commit');
+        }
+      }
+      return result;
+    };
+    const createController = () => new MobileController({
+      allowDevelopmentHttp: true, now: () => now.getTime(),
+      apiFactory: address => new MobileApi(address, fetcher, () => now.getTime(), true),
+      vault: {
+        async readPreferences() { return { origin: base, locale: 'en' }; },
+        async savePreferences() {},
+        async readCredential() { return credential; },
+        async saveCredential(value) { credential = value; },
+        async removeCredential() { credential = null; },
+      },
+      stores: {
+        async open(identity) {
+          const scope = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+          const sqlite = new DatabaseSync(join(directory, scope + '.db'));
+          const driver: SqliteDriver = {
+            exec: async sql => { sqlite.exec(sql); },
+            run: async (sql, params = []) => {
+              const result = sqlite.prepare(sql).run(...params);
+              return { changes: Number(result.changes), lastInsertRowId: Number(result.lastInsertRowid) };
+            },
+            all: async <T extends Record<string, unknown>>(sql: string, params: readonly SqlValue[] = []) => sqlite.prepare(sql).all(...params) as T[],
+            close: async () => { sqlite.close(); },
+          };
+          const store = new MobileLocalStore(identity, driver, { now: () => now, randomUUID });
+          await store.initialize();
+          return store;
+        },
+        async forget() {},
+      },
+    });
+    const controller = createController();
+    const resumed = createController();
+    const observer = new Client(base);
+    const foreign = new Client(base);
+    try {
+      const registration = registerBody('offline-sync');
+      await controller.start();
+      await controller.register({ ...registration, locale: 'en' });
+      const scopedGarage = controller.getState().selectedGarageId!;
+      assert(scopedGarage);
+      assert.equal((await observer.call('POST', route('login'), { email: registration.email, password })).response.status, 200);
+      const foreignRegistration = await foreign.call('POST', route('register'), registerBody('offline-foreign'));
+      assert.equal(foreignRegistration.response.status, 201);
+      offline = true;
+      await controller.refresh();
+      const draft = await controller.saveDraft({ garageId: scopedGarage, entity: 'customers', kind: 'create', values: { displayName: 'Fictional reconnect customer' } });
+      await controller.queueAutomaticDraft(draft.id);
+      await controller.dispose();
+      await resumed.start();
+      assert.equal(resumed.getState().phase, 'offline');
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'ready');
+      offline = false;
+      await resumed.syncPendingDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'uncertain');
+      const path = `/api/v1/garages/${scopedGarage}/workshop/customers`;
+      const denied = await foreign.call('POST', path, JSON.parse(requests[0]!));
+      assert([403, 404].includes(denied.response.status), String(denied.response.status));
+      await resumed.syncPendingDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'applied');
+      assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.result?.replayed, true);
+      assert.deepEqual(requests, [requests[0], requests[0]]);
+      const verified = await observer.call('GET', `/api/v1/garages/${scopedGarage}/workshop`);
+      assert.equal(verified.response.status, 200);
+      const snapshot = verified.payload as unknown as WorkshopSnapshot;
+      assert.equal(snapshot.customers.filter(row => row.displayName === 'Fictional reconnect customer').length, 1);
+      assert.equal(snapshot.history.events.filter(event => event.action === 'customers.created').length, 1);
+      const vehiclesPath = `/api/v1/garages/${scopedGarage}/workshop/vehicles`;
+      const customer = snapshot.customers.find(row => row.displayName === 'Fictional reconnect customer')!;
+      const added = await observer.call('POST', vehiclesPath, {
+        operationId: randomUUID(), customerId: customer.id, make: 'Synthetic', model: 'Fixture', modelYear: 2020,
+      });
+      assert.equal(added.response.status, 201);
+      await resumed.refresh();
+      const vehicle = resumed.getState().snapshot!.vehicles[0]!;
+      offline = true;
+      await resumed.refresh();
+      const note = await resumed.saveDraft({ garageId: scopedGarage, entity: 'vehicles', kind: 'update',
+        recordId: vehicle.id, baseVersion: vehicle.version, values: { notes: 'Local note only' } });
+      await resumed.queueAutomaticDraft(note.id);
+      loseReceipt = true; requests.length = 0; offline = false;
+      await resumed.syncPendingDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === note.id)?.state, 'uncertain');
+      const attempted = JSON.parse(requests[0]!);
+      assert.deepEqual(Object.keys(attempted).sort(), ['notes', 'operationId', 'version']);
+      assert.equal(attempted.version, vehicle.version);
+      const deniedNote = await foreign.call('PATCH', `${vehiclesPath}/${vehicle.id}`, attempted);
+      assert([403, 404].includes(deniedNote.response.status));
+      await resumed.syncPendingDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === note.id)?.result?.replayed, true);
+      assert.equal(requests.length, 2);
+      assert.equal(requests[0], requests[1]);
+      const updated = resumed.getState().snapshot!.vehicles[0]!;
+      assert.equal(updated.notes, 'Local note only');
+      assert.equal(updated.version, vehicle.version + 1);
+      assert.equal(updated.make, vehicle.make);
+      assert.equal(updated.customerId, vehicle.customerId);
+      assert.equal(resumed.getState().snapshot!.history.events.filter(event => event.action === 'vehicles.updated').length, 1);
+      offline = true; await resumed.refresh();
+      const stale = await resumed.saveDraft({ garageId: scopedGarage, entity: 'vehicles', kind: 'update',
+        recordId: vehicle.id, baseVersion: updated.version, values: { notes: 'Retain this draft' } });
+      await resumed.queueAutomaticDraft(stale.id);
+      const edit = await observer.call('PATCH', `${vehiclesPath}/${vehicle.id}`, {
+        operationId: randomUUID(), version: updated.version, notes: 'Newer server note',
+      });
+      assert.equal(edit.response.status, 200);
+      offline = false; requests.length = 0;
+      await resumed.syncPendingDraft();
+      const conflict = resumed.getState().drafts.find(item => item.id === stale.id)!;
+      assert.equal(conflict.state, 'conflict');
+      assert.equal(conflict.values.notes, 'Retain this draft');
+      assert.equal(resumed.getState().snapshot!.vehicles[0]!.notes, 'Newer server note');
+      assert.equal(requests.length, 0);
+
+    } finally {
+      await controller.dispose();
+      await resumed.dispose();
+      await rm(directory, { recursive: true, force: true });
     }
   });
 
