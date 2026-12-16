@@ -8,6 +8,7 @@ import { Icon } from './DemoApp';
 import { canResumeWorkshopOperation, hasUncertainOutcome, prepareWorkshopOperation, shouldRetainWorkshopOperation, snapshotMatchesScope, workshopScopeIdentity, WorkshopApi } from './workshop-client';
 import type { PreparedWorkshopOperation } from './workshop-client';
 import WorkshopContent from './WorkshopContent';
+import GarageSetup from './GarageSetup';
 import WorkshopDiagnostics from './WorkshopDiagnostics';
 import { DiagnosticsApi } from './diagnostics-client';
 import WorkshopDialogs from './WorkshopDialogs';
@@ -205,7 +206,7 @@ export default function WorkshopApp({ onDemo }: { onDemo: () => void }) {
           : status === 'loading' ? <section className="panel workshop-loading" role="status">{t('loadingRecords')}</section>
           : status === 'unavailable' || !validSnapshot ? <section className="panel workshop-unavailable"><h2>{t('unavailable')}</h2><p>{t('unavailableBody')}</p><button type="button" className="button primary" disabled={locked} onClick={() => void refresh()}>{t('retry')}</button></section>
           : section === 'diagnostics' ? <WorkshopDiagnostics key={requestScope} api={diagnosticsApi} data={validSnapshot} locale={locale}/>
-          : <>{!['dashboard', 'history', 'diagnostics', 'coding'].includes(section) && <div className="workshop-filters"><label className="search-control"><Icon name="search"/><input aria-label={t('search')} placeholder={t('search')} value={query} onChange={event => setQuery(event.currentTarget.value)}/></label>{['customers', 'vehicles', 'inventory'].includes(section) && <label className="workshop-checkbox"><input type="checkbox" checked={includeArchived} onChange={event => setIncludeArchived(event.currentTarget.checked)}/><span>{t('showArchived')}</span></label>}</div>}<WorkshopContent key={validSnapshot.garageId} api={api} data={validSnapshot} locale={locale} section={section} query={query} includeArchived={includeArchived} busy={locked} onOpen={open} onNavigate={navigate} onDemo={onDemo}/></>}
+          : <>{!['dashboard', 'history', 'diagnostics', 'coding'].includes(section) && <div className="workshop-filters"><label className="search-control"><Icon name="search"/><input aria-label={t('search')} placeholder={t('search')} value={query} onChange={event => setQuery(event.currentTarget.value)}/></label>{['customers', 'vehicles', 'inventory'].includes(section) && <label className="workshop-checkbox"><input type="checkbox" checked={includeArchived} onChange={event => setIncludeArchived(event.currentTarget.checked)}/><span>{t('showArchived')}</span></label>}</div>}{section === 'dashboard' && garageId && <GarageSetup snapshot={validSnapshot} garageId={garageId} locale={locale} busy={locked} onNavigate={navigate}/>}<WorkshopContent key={validSnapshot.garageId} api={api} data={validSnapshot} locale={locale} section={section} query={query} includeArchived={includeArchived} busy={locked} onOpen={open} onNavigate={navigate} onDemo={onDemo}/></>}
         <footer className="page-footer"><span>DAKZO Auto · {t('workshop')}</span><span>{validSnapshot && !showAccounts ? t('lastUpdated', { time: dateLabel(validSnapshot.capturedAt, locale) }) : t('accountHint')}</span></footer>
       </main>
     </div>

@@ -263,3 +263,42 @@ test('changing the configured server while signed in requires explicit account r
   await assert.rejects(context.controller.configure('https://another.example.test'), code('sign_out_first'));
   assert.equal(context.controller.getState().origin, origin); assert.equal(context.vault.credential?.origin, origin); assert.ok(context.controller.getState().snapshot);
 });
+
+test('explicit offline customer queue retries the same operation after lost response, leaving other drafts local', async () => {
+  const c = await fixture();
+  const queued = await c.controller.saveDraft(newCustomer('Queued'));
+  const local = await c.controller.saveDraft(newCustomer('Not queued'));
+  c.server.offline = true;
+  await c.controller.refresh();
+  await c.controller.queueCustomerDraft(queued.id);
+  await c.controller.dispose();
+  const restored = c.createController();
+  await restored.start();
+  await restored.syncPendingCustomerDraft();
+  assert.equal(c.server.sent.length, 0);
+  c.server.offline = false;
+  c.server.loseNextMutation = true;
+  await restored.syncPendingCustomerDraft();
+  assert.equal(draftRow(c, queued.id).state, 'uncertain');
+  await restored.syncPendingCustomerDraft();
+  assert.equal(draftRow(c, queued.id).state, 'applied');
+  assert.equal(draftRow(c, local.id).state, 'local');
+  assert.equal(c.server.sent.length, 2);
+  assert.equal(c.server.sent[0]?.body, c.server.sent[1]?.body);
+  assert.equal(c.server.customers.filter(customer => customer.displayName === 'Queued').length, 1);
+});
+
+test('queued edit enters visible conflict without overwriting a newer server version', async () => {
+  const c = await fixture();
+  const draft = await c.controller.saveDraft({ garageId, entity: 'customers', kind: 'update', recordId: customerId, baseVersion: 1, values: { displayName: 'Offline edit', notes: 'Local revision' } });
+  c.server.offline = true;
+  await c.controller.refresh();
+  await c.controller.queueCustomerDraft(draft.id);
+  c.server.customers[0]!.version = 2;
+  c.server.offline = false;
+  await c.controller.syncPendingCustomerDraft();
+  await c.controller.syncPendingCustomerDraft();
+  assert.equal(draftRow(c, draft.id).state, 'conflict');
+  assert.equal(c.controller.getState().drafts.find(item => item.id === draft.id)?.values.displayName, 'Offline edit');
+  assert.equal(c.server.sent.length, 0);
+});

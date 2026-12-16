@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="164" viewBox="0 0 960 164" role="img" aria-labelledby="title description">
   <title id="title">DAKZO Auto delivery progress</title>
-  <desc id="description">4 of 12 phases complete · 8 remaining. 2 in progress; 2 paused. Each segment represents one phase, not an estimate of engineering effort or vehicle coverage.</desc>
+  <desc id="description">4 of 12 phases complete · 8 remaining. 6 in progress; 2 paused. Each segment represents one phase, not an estimate of engineering effort or vehicle coverage.</desc>
   <rect width="960" height="164" rx="16" fill="#f6f8f9"/>
   <text x="40" y="34" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17333e">DAKZO AUTO · DELIVERY PROGRESS</text>
   <text x="40" y="61" font-family="Arial, sans-serif" font-size="18" fill="#17333e">4 of 12 phases complete · 8 remaining</text>
@@ -20,13 +20,13 @@
   <text x="514.1666666666666" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">7</text>
   <rect x="553.3333333333333" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>8. Individually verified coding functions: In progress</title></rect>
   <text x="587.4999999999999" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">8</text>
-  <rect x="626.6666666666666" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>9. Automatic offline synchronization: Planned</title></rect>
+  <rect x="626.6666666666666" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>9. Automatic offline synchronization: In progress</title></rect>
   <text x="660.8333333333333" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">9</text>
-  <rect x="700" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>10. Owner and technician pilot: Planned</title></rect>
+  <rect x="700" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>10. Owner and technician pilot: In progress</title></rect>
   <text x="734.1666666666666" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">10</text>
-  <rect x="773.3333333333333" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>11. Internal release and operations: Planned</title></rect>
+  <rect x="773.3333333333333" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>11. Internal release and operations: In progress</title></rect>
   <text x="807.4999999999999" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">11</text>
-  <rect x="846.6666666666666" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>12. Commercial garage onboarding: Planned</title></rect>
+  <rect x="846.6666666666666" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>12. Commercial garage onboarding: In progress</title></rect>
   <text x="880.8333333333333" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">12</text>
   <text x="40" y="148" font-family="Arial, sans-serif" font-size="12" fill="#526a74">Teal: complete · Amber: in progress · Blue: paused · Gray: planned · Red: blocked · Updated 2026-12-16</text>
 </svg>

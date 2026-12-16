@@ -60,30 +60,30 @@
     {
       "id": 9,
       "title": "Automatic offline synchronization",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Multi-device synchronization, version handling, conflict resolution and retry-safe records.",
-      "completion": "Test interruptions and replay without duplicate payments, stock movements or vehicle commands."
+      "completion": "Automatic reconnect replay works for explicitly queued customer drafts only, with original operation identity, permission checks and conflict handling. Broader entities, payments, stock and multi-device qualification remain open."
     },
     {
       "id": 10,
       "title": "Owner and technician pilot",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Real workshop trials, vehicle checks, accessibility review and feedback fixes.",
-      "completion": "Complete agreed pilot scenarios and resolve material failures."
+      "completion": "Synthetic pilot checklist and exact-commit evidence checker are available. Live technician and workshop acceptance, physical devices and accessibility are open."
     },
     {
       "id": 11,
       "title": "Internal release and operations",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Release builds, deployment preparation, backup recovery, monitoring and account recovery.",
-      "completion": "Verify operating procedures and receive release authorization before deployment."
+      "completion": "Internal release evidence gate and isolated synthetic PostgreSQL recovery script are available. Real staging recovery, deployment and release approval are open."
     },
     {
       "id": 12,
       "title": "Commercial garage onboarding",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Garage subscriptions, onboarding, support processes and a published compatibility catalog.",
-      "completion": "Validate commercial workflows and complete launch review."
+      "completion": "Owner-only authenticated onboarding setup and commercial evidence checklist are available. Actual sandbox billing, support drills and launch authorization are open."
     }
   ]
 }

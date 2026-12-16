@@ -2,7 +2,7 @@
 
 ![DAKZO Auto phase progress](progress.svg)
 
-**4 of 12 phases complete · 8 remaining.** 2 currently in progress; 2 paused. Updated 2026-12-16.
+**4 of 12 phases complete · 8 remaining.** 6 currently in progress; 2 paused. Updated 2026-12-16.
 
 These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
 
@@ -16,10 +16,10 @@ These delivery phases group the original research and design topics in [the prod
 | 6 | Validated diagnostic engine | Paused |
 | 7 | Diagnostic reports and service history | In progress |
 | 8 | Individually verified coding functions | In progress |
-| 9 | Automatic offline synchronization | Planned |
-| 10 | Owner and technician pilot | Planned |
-| 11 | Internal release and operations | Planned |
-| 12 | Commercial garage onboarding | Planned |
+| 9 | Automatic offline synchronization | In progress |
+| 10 | Owner and technician pilot | In progress |
+| 11 | Internal release and operations | In progress |
+| 12 | Commercial garage onboarding | In progress |
 
 ## What remains in each phase
 
@@ -75,25 +75,25 @@ Supported coding operations for specific tested vehicle and module configuration
 
 Multi-device synchronization, version handling, conflict resolution and retry-safe records.
 
-**Completion gate:** Test interruptions and replay without duplicate payments, stock movements or vehicle commands.
+**Completion gate:** Automatic reconnect replay works for explicitly queued customer drafts only, with original operation identity, permission checks and conflict handling. Broader entities, payments, stock and multi-device qualification remain open.
 
 ### 10. Owner and technician pilot
 
 Real workshop trials, vehicle checks, accessibility review and feedback fixes.
 
-**Completion gate:** Complete agreed pilot scenarios and resolve material failures.
+**Completion gate:** Synthetic pilot checklist and exact-commit evidence checker are available. Live technician and workshop acceptance, physical devices and accessibility are open.
 
 ### 11. Internal release and operations
 
 Release builds, deployment preparation, backup recovery, monitoring and account recovery.
 
-**Completion gate:** Verify operating procedures and receive release authorization before deployment.
+**Completion gate:** Internal release evidence gate and isolated synthetic PostgreSQL recovery script are available. Real staging recovery, deployment and release approval are open.
 
 ### 12. Commercial garage onboarding
 
 Garage subscriptions, onboarding, support processes and a published compatibility catalog.
 
-**Completion gate:** Validate commercial workflows and complete launch review.
+**Completion gate:** Owner-only authenticated onboarding setup and commercial evidence checklist are available. Actual sandbox billing, support drills and launch authorization are open.
 
 ## Updating this progress bar
 

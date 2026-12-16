@@ -43,7 +43,7 @@ const permission = (entity: DraftInput['entity']) => ({ customers: 'customers:wr
 // cache. A crash between these writes cannot reopen an older privileged scope.
 const offlineAccess = (garages: MobileGarage[]): string => JSON.stringify(garages.map(garage => [garage.id, garage.role, [...new Set(garage.permissions)].sort()]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
 
-/** Orchestrates explicitly requested saves. Reconnect never sends queued records by itself. */
+/** Orchestrates explicit sends and retries for authorized customer drafts. */
 export class MobileController {
   private state: MobileState = { phase: 'starting', origin: null, locale: 'en', session: null, selectedGarageId: null, snapshot: null, drafts: [], verifiedAt: null, busy: null, notice: null };
   private listeners = new Set<() => void>();
@@ -242,6 +242,31 @@ export class MobileController {
     try { this.assertActive(); } catch { return; }
     if (!this.explicitOffline) await this.refresh();
   }
+  private pendingCustomerDraft() {
+    return this.state.drafts.find(draft => draft.entity === 'customers' &&
+      draft.garageId === this.state.selectedGarageId && !draft.accessBlocked &&
+      ['ready', 'sending', 'uncertain'].includes(draft.state));
+  }
+  async syncPendingCustomerDraft(): Promise<void> {
+    if (this.state.busy || !this.credential || this.explicitOffline || !this.pendingCustomerDraft()) return;
+    const { origin, session, selectedGarageId } = this.state;
+    if (this.state.phase === 'offline') await this.refresh();
+    if (origin !== this.state.origin || session?.user?.id !== this.state.session?.user?.id ||
+      selectedGarageId !== this.state.selectedGarageId) return;
+    const draft = this.pendingCustomerDraft();
+    if (!this.state.busy && this.state.phase === 'online' && draft) await this.sendDraft(draft.id);
+  }
+  async queueCustomerDraft(id: string): Promise<void> {
+    await this.exclusive('saving_local', async () => {
+      this.assertActive();
+      const draft = await this.store!.readDraft(id);
+      if (!draft || draft.entity !== 'customers' || draft.garageId !== this.state.selectedGarageId || draft.accessBlocked)
+        throw new MobileApiError('permission_denied', 403);
+      await this.store!.queueDraft(id);
+      await this.loadLocal();
+      this.publish({ notice: { code: 'customer_sync_queued', kind: 'success' } });
+    });
+  }
   async workOffline(): Promise<void> {
     await this.exclusive('opening_saved', async () => { this.assertActive(); this.explicitOffline = true; await this.loadLocal(); this.publish({ phase: 'offline', notice: { code: 'offline_local_only', kind: 'info' } }); });
   }
@@ -381,7 +406,7 @@ export class MobileController {
         if (confirmed) { this.publish({ phase: 'unavailable', snapshot: null, drafts: [], notice: { code: 'saved_refresh_failed', kind: 'error' } }); return confirmed; }
         if (isCancelled(error) || generation !== this.generation) return null;
         const code = failureCode(error);
-        if (prepared) {
+        if (prepared || code === 'version_conflict') {
           try {
             if (isUncertainFailure(error) || wasUncertain && (isAccessFailure(error) || error instanceof MobileApiError && error.status === 429)) await store.markUncertain(id, code);
             else if (code === 'version_conflict') await store.markConflict(id, code);
