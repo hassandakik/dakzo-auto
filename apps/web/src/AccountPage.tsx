@@ -5,6 +5,7 @@ import { AccountApi, AccountApiError, garageRoles } from './account-client';
 import type { AccountSession, GarageInvitation, GarageMember, GarageRole } from './account-client';
 import { accountErrorKey, accountText } from './account-i18n';
 import type { AccountTextKey } from './account-i18n';
+import SupportSummary from './SupportSummary';
 import './accounts.css';
 
 type Text = (key: AccountTextKey, values?: Record<string, string>) => string;
@@ -212,6 +213,7 @@ export default function AccountPage({ locale, api: providedApi, onSessionChange,
     {notification}
     <section className="panel account-profile"><div className="account-profile-identity"><div className="account-profile-avatar" aria-hidden="true">{Array.from(user.displayName)[0]?.toLocaleUpperCase(locale)}</div><div><small>{t('signedInAs')}</small><h2 dir="auto">{user.displayName}</h2><span className="account-email" dir="ltr">{user.email}</span></div></div><div className="account-profile-actions">{onOpenWorkshop && garage && <button className="button primary small" type="button" disabled={busy !== null} onClick={() => onOpenWorkshop(garage.id)}>{locale === 'ar' ? 'فتح الورشة' : locale === 'fr' ? 'Ouvrir le garage' : 'Open workshop'}</button>}<span className="badge ready">{t('connected')}</span><div className="account-actions"><button className="button secondary small" disabled={busy !== null} onClick={() => void refresh()}>{t('refresh')}</button><button className="button secondary small" disabled={busy !== null} onClick={() => { void perform('logout', () => api.logout(), 'loggedOut'); }}>{t('signOut')}</button></div></div></section>
     {scope}
+    <SupportSummary key={user.id} locale={locale}/>
     <div className="account-workspace-heading"><label><span>{t('selectedGarage')}</span><select value={garage?.id ?? ''} disabled={busy !== null || !session.garages.length} onChange={event => { setSelectedId(event.currentTarget.value); setNotice(null); setInvitation(null); }} aria-label={t('selectedGarage')}>
       {!session.garages.length && <option value="">—</option>}{session.garages.map(item => <option key={item.id} value={item.id}>{item.name} · {t(item.role)}</option>)}
     </select></label>{garage && <span className="badge neutral">USD</span>}</div>
