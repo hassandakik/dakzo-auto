@@ -93,7 +93,7 @@ Release builds, deployment preparation, backup recovery, monitoring and account 
 
 Garage subscriptions, onboarding, support processes and a published compatibility catalog.
 
-**Completion gate:** Owner-only authenticated onboarding setup and commercial evidence checklist are available. Actual sandbox billing, support drills and launch authorization are open.
+**Completion gate:** Owner-only setup and private local support-summary preparation are browser-qualified. A summary is only downloaded, never submitted. Actual sandbox billing, live support drills, published compatibility and launch authorization are open.
 
 ## Updating this progress bar
 
