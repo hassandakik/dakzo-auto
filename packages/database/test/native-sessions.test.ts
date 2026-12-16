@@ -46,7 +46,7 @@ test('native-session upgrade preserves web tokens and enforces immutable transpo
     await assert.rejects(runtime.query("INSERT INTO sessions (user_id, token_hash, expires_at, transport) VALUES ($1, $2, $3, 'unknown')", [userId, randomBytes(32).toString('hex'), expiry]), hasCode('23514'));
     assert.equal((await runtime.query('DELETE FROM sessions WHERE id = $1', [native.rows[0]!.id])).rowCount, 1);
     await legacy.query('ALTER TABLE sessions DISABLE TRIGGER sessions_transport_immutable');
-    await assert.rejects(runtime.assertRuntimeRole(), /Tenant schema is incomplete/);
+    await assert.rejects(runtime.assertRuntimeRole(), /Session transport protection is incomplete/);
     await legacy.query('ALTER TABLE sessions ENABLE TRIGGER sessions_transport_immutable');
     await runtime.assertRuntimeRole();
     assert.deepEqual((await runMigrations(legacy)).applied, []);
