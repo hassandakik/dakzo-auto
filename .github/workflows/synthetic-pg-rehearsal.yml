@@ -1,0 +1,26 @@
+name: Synthetic PostgreSQL recovery rehearsal
+on:
+  push:
+    branches: [dot/dakzo-phase10-12-acceptance]
+    paths:
+      - scripts/rehearse-postgres-restore.sh
+      - packages/database/migrations/**
+      - .github/workflows/synthetic-pg-rehearsal.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture-restore:
+    name: Restore and reconcile a disposable synthetic fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run with no network and a read-only checkout
+        run: |
+          docker pull postgres:17
+          docker run --rm --network none --user postgres \
+            -v "$PWD:/candidate:ro" --entrypoint bash postgres:17 \
+            /candidate/scripts/rehearse-postgres-restore.sh
