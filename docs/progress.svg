@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="164" viewBox="0 0 960 164" role="img" aria-labelledby="title description">
   <title id="title">DAKZO Auto delivery progress</title>
-  <desc id="description">4 of 12 phases complete · 8 remaining. 1 in progress; 2 paused. Each segment represents one phase, not an estimate of engineering effort or vehicle coverage.</desc>
+  <desc id="description">4 of 12 phases complete · 8 remaining. 2 in progress; 2 paused. Each segment represents one phase, not an estimate of engineering effort or vehicle coverage.</desc>
   <rect width="960" height="164" rx="16" fill="#f6f8f9"/>
   <text x="40" y="34" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17333e">DAKZO AUTO · DELIVERY PROGRESS</text>
   <text x="40" y="61" font-family="Arial, sans-serif" font-size="18" fill="#17333e">4 of 12 phases complete · 8 remaining</text>
@@ -18,7 +18,7 @@
   <text x="440.8333333333333" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">6</text>
   <rect x="480" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>7. Diagnostic reports and service history: In progress</title></rect>
   <text x="514.1666666666666" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">7</text>
-  <rect x="553.3333333333333" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>8. Individually verified coding functions: Planned</title></rect>
+  <rect x="553.3333333333333" y="80" width="68.33333333333333" height="24" rx="5" fill="#d79a2a"><title>8. Individually verified coding functions: In progress</title></rect>
   <text x="587.4999999999999" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">8</text>
   <rect x="626.6666666666666" y="80" width="68.33333333333333" height="24" rx="5" fill="#e5ecee"><title>9. Automatic offline synchronization: Planned</title></rect>
   <text x="660.8333333333333" y="123" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#526a74">9</text>

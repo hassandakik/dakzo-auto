@@ -4,7 +4,10 @@ import { decodeObdQuery, diagnosticDate, diagnosticDisplayText, diagnosticFaultG
 import type { DiagnosticTextKey } from '@dakzo/core';
 import { AccountApiError } from './account-client';
 import { DiagnosticsApi } from './diagnostics-client';
+import { DiagnosticComparison } from './DiagnosticComparison';
 import { diagnosticReport, reportLabels } from './diagnostic-report';
+import { vehicleServiceTimeline } from './vehicle-service-timeline';
+import { workshopText } from './workshop-i18n';
 import './diagnostics.css';
 
 type PageState = { scope: string; phase: 'loading' | 'ready' | 'error'; sessions: DiagnosticSession[]; cursor: string | null; error: DiagnosticTextKey | null };
@@ -74,12 +77,23 @@ export default function WorkshopDiagnostics({ api, data, locale }: { api: Diagno
       }
     } finally { if (pagination.current === controller) { pagination.current = null; setMoreBusy(false); } }
   };
+  const timeline = vehicleServiceTimeline(data, vehicleId, visible?.sessions ?? []);
   const refresh = () => { pagination.current?.abort(); generation.current++; setRevision(value => value + 1); };
 
   return <div className="diagnostics-page" data-testid="diagnostics-screen" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
     <section className="panel diagnostics-intro"><span className="eyebrow">{t('scope')}</span><h2>{t('history')}</h2><p>{t('browserHelp')}</p><p>{t('scopeHelp')}</p></section>
     {!readAccess ? <div className="workshop-notice" role="status">{t('accessRequired')}</div> : <>
       <div className="diagnostics-toolbar"><label><span>{t('vehicle')}</span><select value={vehicleId} onChange={event => setVehicleId(event.currentTarget.value)} data-testid="diagnostics-vehicle"><option value="">{t('allVehicles')}</option>{data.vehicles.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{diagnosticVehicleLabel(vehicle)}</option>)}</select></label><button type="button" className="button secondary" onClick={refresh} disabled={!visible || visible.phase === 'loading' || moreBusy} data-testid="diagnostics-refresh">{t('refresh')}</button></div>
+      {!!timeline.length && <details className="panel diagnostics-intro" data-testid="vehicle-service-timeline">
+        <summary>{{ en: 'Vehicle service timeline', fr: 'Historique des interventions', ar: 'سجل خدمات المركبة' }[locale]}</summary>
+        <ol>{timeline.map(row => <li key={row.kind + row.id}>
+          <time dateTime={row.timestamp}>{diagnosticDate(row.timestamp, locale)}</time>{' · '}
+          {row.kind === 'scan' ? <button type="button" className="text-button" onClick={() => setSelectedId(row.id)}>
+            {t(diagnosticOutcomeKey(row.record.capture.outcome))}{row.record.capture.source === 'fixture' ? ' · ' + t('fixture') : ''}
+          </button> : row.kind === 'job' ? <><bdi>{row.record.reference}</bdi>{' · '}{workshopText(locale, row.record.status)}</>
+            : <><bdi>{row.record.service}</bdi>{' · '}{workshopText(locale, row.record.status)}</>}
+        </li>)}</ol>
+      </details>}
       {visible?.error && <div className="workshop-notice is-error" role="alert">{t(visible.error)}</div>}
       <div className="diagnostics-workspace">
         <section className="panel diagnostics-list" data-testid="diagnostics-history" aria-label={t('history')} aria-busy={!visible || visible.phase === 'loading' || moreBusy}>
@@ -92,7 +106,7 @@ export default function WorkshopDiagnostics({ api, data, locale }: { api: Diagno
         <div className="diagnostics-details" data-testid="diagnostics-result" aria-live="polite">
           {selectedId && (!chosen || chosen.phase === 'loading') && <section className="panel diagnostics-intro"><p role="status">{t('loading')}</p></section>}
           {chosen?.error && <div className="workshop-notice is-error" role="alert">{t(chosen.error)}</div>}
-          {chosen?.session && <SavedDiagnostic key={selection} session={chosen.session} locale={locale} data={data} api={api}/>}
+          {chosen?.session && <><DiagnosticComparison key={selection} session={chosen.session} sessions={visible?.sessions ?? []} locale={locale} api={api}/><SavedDiagnostic key={selection} session={chosen.session} locale={locale} data={data} api={api}/></>}
           {!selectedId && visible?.sessions.length ? <section className="panel diagnostics-intro"><h2>{t('result')}</h2><p>{t('view')}</p><p>{t('observationHelp')}</p></section> : null}
         </div>
       </div>

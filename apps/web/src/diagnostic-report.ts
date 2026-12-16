@@ -37,3 +37,25 @@ export function diagnosticReport(session: DiagnosticSession, locale: Locale): st
   }
   return lines.join('\n') + '\n';
 }
+
+export function compareDiagnostics(before: DiagnosticSession, after: DiagnosticSession) {
+  const left = before.capture, right = after.capture;
+  if (before.garageId !== after.garageId || before.vehicleId !== after.vehicleId
+    || left.source !== right.source || !left.protocol || left.protocol !== right.protocol
+    || Date.parse(left.startedAt) >= Date.parse(right.startedAt)) return null;
+  const ecus = new Set([...summarizeObdCapture(left).ecus, ...summarizeObdCapture(right).ecus].map(ecu => ecu.ecuId));
+  const changes: { ecuId: string; status: ReturnType<typeof diagnosticFaultGroups>[number]['status']; before: string[]; after: string[] }[] = [];
+  let comparable = 0, unavailable = 0;
+  for (const ecuId of ecus) {
+    const previous = diagnosticFaultGroups(left, ecuId, decodeObdQuery);
+    const current = diagnosticFaultGroups(right, ecuId, decodeObdQuery);
+    for (const group of previous) {
+      const next = current.find(item => item.status === group.status);
+      if (group.state !== 'reported' || next?.state !== 'reported') { unavailable++; continue; }
+      comparable++;
+      const a = [...group.codes].sort(), b = [...next.codes].sort();
+      if (a.join(',') !== b.join(',')) changes.push({ ecuId, status: group.status, before: a, after: b });
+    }
+  }
+  return comparable ? { changes, unavailable } : null;
+}

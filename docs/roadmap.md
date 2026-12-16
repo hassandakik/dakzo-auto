@@ -2,7 +2,7 @@
 
 ![DAKZO Auto phase progress](progress.svg)
 
-**4 of 12 phases complete · 8 remaining.** 1 currently in progress; 2 paused. Updated 2026-12-16.
+**4 of 12 phases complete · 8 remaining.** 2 currently in progress; 2 paused. Updated 2026-12-16.
 
 These delivery phases group the original research and design topics in [the product scope](product-scope.md) into implementation milestones. The count gives every phase equal weight. It does not measure engineering effort, production readiness or the percentage of vehicles supported. Compatibility is recorded separately for exact vehicle and module configurations.
 
@@ -15,7 +15,7 @@ These delivery phases group the original research and design topics in [the prod
 | 5 | Real diagnostic adapter connection | Paused |
 | 6 | Validated diagnostic engine | Paused |
 | 7 | Diagnostic reports and service history | In progress |
-| 8 | Individually verified coding functions | Planned |
+| 8 | Individually verified coding functions | In progress |
 | 9 | Automatic offline synchronization | Planned |
 | 10 | Owner and technician pilot | Planned |
 | 11 | Internal release and operations | Planned |
@@ -63,13 +63,13 @@ Supported diagnostic requests, readings, fault interpretation and a vehicle cove
 
 Shareable reports, attachments, before-and-after results and a complete service timeline.
 
-**Completion gate:** Verify report accuracy, language output, access permissions and retained evidence.
+**Completion gate:** Localized report downloads, fault-group comparison, and the vehicle timeline are implemented for saved scans, persisted jobs and appointments. General evidence attachments and signed-in browser acceptance are still open.
 
 ### 8. Individually verified coding functions
 
 Supported coding operations for specific tested vehicle and module configurations.
 
-**Completion gate:** Validate required access, procedure conditions, backups and recovery for each offered function.
+**Completion gate:** Synthetic eligibility requires exact configuration, named review and recovery evidence. No live coding operation is enabled or physically qualified.
 
 ### 9. Automatic offline synchronization
 

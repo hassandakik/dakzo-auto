@@ -17,3 +17,18 @@ test('fixture report localizes labels, preserves decoded measurements and omits 
     for (const raw of [input.id, input.vehicleId, input.garageId, input.capturedBy, input.capturedByName, fixtureVin, original.queries[0]!.lines[0]!]) assert.ok(!output.includes(raw));
   }
 });
+
+test('before and after compares only reported fault groups for the same vehicle and provenance', async () => {
+  const { compareDiagnostics } = await import('../src/diagnostic-report.ts');
+  const old = capture([query('03', [0x43, 1, 4, 0x20])]);
+  const next = { ...capture([query('03', [0x43, 0])]), id: '99999999-9999-4999-8999-999999999999', startedAt: '2026-12-15T08:00:00.000Z' };
+  const session = (c: typeof old): DiagnosticSession => ({ id: c.id, capture: c, vehicleId: c.vehicle.id, jobId: null, garageId: 'garage', capturedBy: 'actor', capturedByName: 'Technician', receivedAt: c.startedAt });
+  const result = compareDiagnostics(session(old), session(next));
+  assert.deepEqual(result?.changes, [{ ecuId: '7E8', status: 'stored', before: ['P0420'], after: [] }]);
+  assert.ok(result?.unavailable);
+  assert.equal(compareDiagnostics(session(old), { ...session(next), garageId: 'elsewhere' }), null);
+  assert.equal(compareDiagnostics(session(old), { ...session(next), vehicleId: 'other-car' }), null);
+  assert.equal(compareDiagnostics(session(old), session({ ...next, source: 'live' })), null);
+  assert.equal(compareDiagnostics(session(old), session({ ...next, queries: [] })), null);
+  assert.equal(compareDiagnostics(session(next), session(old)), null);
+});

@@ -10,6 +10,29 @@ export interface CodingConfiguration {
   softwareVersion: string
 }
 
+/** Evidence records supplied by a trusted reviewer, never by a client as authorization. */
+export interface CodingSafeguardEvidence {
+  operationReference: string
+  review: {
+    operationReference: string
+    functionId: string
+    verificationReference: string
+    requesterReference: string
+    approverReference: string
+    reviewedAt: number
+    expiresAt: number
+    backupDigest: string
+    recoveryDrillReference: string
+  }
+  backup: { operationReference: string; digest: string; validatedAt: number }
+  recovery: {
+    operationReference: string
+    backupDigest: string
+    drillReference: string
+    status: 'passed' | 'failed' | 'simulated'
+  }
+}
+
 export interface CodingEvidence {
   status: CodingEvidenceStatus
   functionId?: string
@@ -21,6 +44,7 @@ export interface CodingEvidence {
   authorizationAvailable?: boolean
   internetRequired?: boolean
   internetAvailable?: boolean
+  safeguards?: CodingSafeguardEvidence
 }
 
 export type CodingAvailabilityReason =
@@ -32,6 +56,9 @@ export type CodingAvailabilityReason =
   | 'access-unavailable'
   | 'connectivity-unconfirmed'
   | 'internet-required'
+  | 'review-unconfirmed'
+  | 'backup-unconfirmed'
+  | 'recovery-unconfirmed'
   | 'verified-configuration'
 
 export interface CodingAvailability {
@@ -65,7 +92,7 @@ function unavailable(reason: CodingAvailabilityReason, explanation: string): Cod
  * Catalog eligibility only. This neither authorizes nor executes a vehicle write.
  * A future executor must obtain trusted evidence and recheck vehicle conditions.
  */
-export function evaluateCodingAvailability(evidence?: CodingEvidence | null): CodingAvailability {
+export function evaluateCodingAvailability(evidence?: CodingEvidence | null, now = Date.now()): CodingAvailability {
   if (!evidence || evidence.status !== 'verified') {
     return unavailable('unverified', 'This function has not been verified on a vehicle configuration.')
   }
@@ -97,6 +124,38 @@ export function evaluateCodingAvailability(evidence?: CodingEvidence | null): Co
   }
   if (evidence.internetRequired && evidence.internetAvailable !== true) {
     return unavailable('internet-required', 'This operation requires an available internet connection.')
+  }
+  const proof = evidence.safeguards
+  const review = proof?.review
+  if (
+    !proof || !review || !hasText(proof.operationReference) ||
+    review.operationReference !== proof.operationReference ||
+    review.functionId !== evidence.functionId ||
+    review.verificationReference !== evidence.verificationReference ||
+    !hasText(review.requesterReference) || !hasText(review.approverReference) ||
+    review.requesterReference.trim() === review.approverReference.trim() ||
+    !Number.isSafeInteger(now) || !Number.isSafeInteger(review.reviewedAt) ||
+    review.reviewedAt <= 0 || review.reviewedAt > now ||
+    !Number.isSafeInteger(review.expiresAt) || review.expiresAt <= now
+  ) {
+    return unavailable('review-unconfirmed', 'A current independent review bound to this operation is required.')
+  }
+  const backup = proof.backup
+  if (
+    !backup || backup.operationReference !== proof.operationReference ||
+    typeof backup.digest !== 'string' || !/^[a-f0-9]{64}$/.test(backup.digest) ||
+    backup.digest !== review.backupDigest || !Number.isSafeInteger(backup.validatedAt) ||
+    backup.validatedAt <= 0 || backup.validatedAt > review.reviewedAt
+  ) {
+    return unavailable('backup-unconfirmed', 'A validated backup matching the review is required.')
+  }
+  const recovery = proof.recovery
+  if (
+    !recovery || recovery.operationReference !== proof.operationReference ||
+    recovery.backupDigest !== backup.digest || recovery.status !== 'passed' ||
+    !hasText(recovery.drillReference) || recovery.drillReference !== review.recoveryDrillReference
+  ) {
+    return unavailable('recovery-unconfirmed', 'A successful recovery drill linked to the reviewed backup is required.')
   }
   return {
     available: true,

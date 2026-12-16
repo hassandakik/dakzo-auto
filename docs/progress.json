@@ -48,14 +48,14 @@
       "title": "Diagnostic reports and service history",
       "status": "in_progress",
       "deliverable": "Shareable reports, attachments, before-and-after results and a complete service timeline.",
-      "completion": "Verify report accuracy, language output, access permissions and retained evidence."
+      "completion": "Localized report downloads, fault-group comparison, and the vehicle timeline are implemented for saved scans, persisted jobs and appointments. General evidence attachments and signed-in browser acceptance are still open."
     },
     {
       "id": 8,
       "title": "Individually verified coding functions",
-      "status": "planned",
+      "status": "in_progress",
       "deliverable": "Supported coding operations for specific tested vehicle and module configurations.",
-      "completion": "Validate required access, procedure conditions, backups and recovery for each offered function."
+      "completion": "Synthetic eligibility requires exact configuration, named review and recovery evidence. No live coding operation is enabled or physically qualified."
     },
     {
       "id": 9,
