@@ -104,6 +104,8 @@ function NativeAcceptance() {
 
         transport.offline = true; await controller.workOffline();
         const customer = await controller.saveDraft({ garageId, entity: 'customers', kind: 'create', values: { displayName: 'Native fixture customer', email: null, phone: null, notes: 'Fictional offline record · Atelier · ورشة' } });
+        await controller.queueAutomaticDraft(customer.id);
+        expect(controller.getState().drafts.find(draft => draft.id === customer.id)?.state === 'ready', 'customer_queue_ready');
         const vehicle = await controller.saveDraft({ garageId, entity: 'vehicles', kind: 'create', values: { customerId: customer.localId!, make: 'Volkswagen', model: 'Golf', modelYear: 2016, vin: null, registrationNumber: null, notes: 'Fictional fixture vehicle' } });
         const job = await controller.saveDraft({ garageId, entity: 'jobs', kind: 'create', values: { vehicleId: vehicle.localId!, assignedUserId: null, complaint: 'Fictional fixture concern', notes: 'Saved offline on the native device' } });
         expect(controller.getState().phase === 'offline' && controller.getState().drafts.length === 3 && Number(transport.mutations) === 0, 'offline_linked_drafts');
@@ -120,7 +122,7 @@ function NativeAcceptance() {
         expect(controller.getState().snapshot?.customers.length === 0 && Number(transport.mutations) === 0 && controller.getState().drafts.length === 3, 'no_automatic_replay');
         checks.push('Reconnect refreshes records without uploading device drafts');
         transport.dropCustomerResponse = true;
-        expect(await controller.sendDraft(customer.id) === null, 'lost_response_expected');
+        await controller.syncPendingDraft();
         const uncertain = controller.getState().drafts.find(draft => draft.id === customer.id);
         expect(uncertain?.state === 'uncertain' && uncertain.prepared && Number(transport.mutations) === 1, 'uncertain_operation_frozen');
         checks.push('Real committed response loss preserves the exact uncertain operation');
@@ -146,7 +148,8 @@ function NativeAcceptance() {
 
       transport.offline = false; await controller.refresh();
       expect(controller.getState().snapshot?.customers.length === 1 && controller.getState().snapshot?.vehicles.length === 0 && Number(transport.mutations) === 0, 'restart_no_auto_send');
-      const first = await controller.sendDraft(saved.customerDraftId);
+      await controller.syncPendingDraft();
+      const first = controller.getState().drafts.find(draft => draft.id === saved.customerDraftId)?.result;
       expect(first?.replayed === true && first.entity === 'customers', 'idempotent_retry');
       const second = await controller.sendDraft(saved.vehicleDraftId);
       expect(second?.entity === 'vehicles', 'linked_vehicle_send');
@@ -154,10 +157,25 @@ function NativeAcceptance() {
       expect(third?.entity === 'jobs', 'linked_job_send');
       const complete = controller.getState(); const snapshot = complete.snapshot;
       expect(snapshot && snapshot.customers.length === 1 && snapshot.vehicles.length === 1 && snapshot.jobs.length === 1 && snapshot.vehicles[0]!.customerId === snapshot.customers[0]!.id && snapshot.jobs[0]!.vehicleId === snapshot.vehicles[0]!.id && complete.drafts.every(draft => draft.state === 'applied'), 'linked_server_records');
-      checks.push('Explicit retry confirms one customer; linked vehicle and job sends resolve server IDs');
+      checks.push('Reconnect retry confirms one queued customer; linked vehicle and job drafts still require explicit send');
       await controller.workOffline();
       expect(controller.getState().snapshot?.jobs[0]?.id === third.id, 'saved_record_read');
       checks.push('Confirmed garage records remain readable in native offline mode');
+      const storedVehicle = snapshot.vehicles[0]!;
+      const note = await controller.saveDraft({ garageId: saved.garageId, entity: 'vehicles', kind: 'update',
+        recordId: storedVehicle.id, baseVersion: storedVehicle.version, values: { notes: 'Fictional queued native note' } });
+      await controller.queueAutomaticDraft(note.id);
+      const beforeNote = Number(transport.mutations);
+      await controller.syncPendingDraft();
+      expect(Number(transport.mutations) === beforeNote, 'manual_offline_pauses_note_sync');
+      await controller.refresh();
+      await controller.syncPendingDraft();
+      const noted = controller.getState().snapshot?.vehicles[0];
+      expect(noted?.notes === 'Fictional queued native note' && noted.version === storedVehicle.version + 1 &&
+        noted.customerId === storedVehicle.customerId && noted.make === storedVehicle.make &&
+        Number(transport.mutations) === beforeNote + 1, 'vehicle_note_resumes_once');
+      await controller.workOffline();
+      checks.push('Notes-only draft stays queued in manual offline mode and syncs once after reconnect');
 
       await fixture.connect(); await diagnostics.reload();
       diagnostics.selectVehicle(snapshot.vehicles[0]!.id); diagnostics.selectJob(snapshot.jobs[0]!.id);

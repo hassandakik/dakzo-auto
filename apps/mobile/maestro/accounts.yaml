@@ -355,6 +355,18 @@ appId: com.dakzo.auto.smoke
 - takeScreenshot: customers
 - scrollUntilVisible:
     element:
+      id: work-offline
+      below:
+        id: mobile-workspace
+    direction: UP
+- tapOn:
+    id: work-offline
+    below:
+      id: mobile-workspace
+    retryTapIfNoChange: false
+- assertVisible: "Saved records · offline.*"
+- scrollUntilVisible:
+    element:
       id: add-customers
       below:
         id: mobile-workspace
@@ -420,13 +432,29 @@ appId: com.dakzo.auto.smoke
       id: mobile-workspace
 - scrollUntilVisible:
     element:
-      id: send-draft
+      id: queue-sync-draft
     direction: DOWN
 - tapOn:
-    id: send-draft
+    id: queue-sync-draft
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     notVisible:
-      id: send-draft
+      id: queue-sync-draft
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: records-refresh
+      below:
+        id: mobile-workspace
+    direction: UP
+- tapOn:
+    id: records-refresh
+    below:
+      id: mobile-workspace
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      text: "Saved to the garage."
     timeout: 30000
 - scrollUntilVisible:
     element:

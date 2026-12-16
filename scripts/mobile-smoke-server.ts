@@ -16,7 +16,7 @@ export type NativeSmokeResult = {
   status: 'waiting' | 'pass' | 'fail';
   checks: string[];
   errorCode?: string;
-  serverVerification?: { customers: number; vehicles: number; jobs: number; receipts: number; customerEvents: number; linked: boolean; diagnostics: number; fixtureDiagnosticsOnly: boolean; diagnosticLinked: boolean };
+  serverVerification?: { customers: number; vehicles: number; jobs: number; receipts: number; customerEvents: number; noteVerified: boolean; linked: boolean; diagnostics: number; fixtureDiagnosticsOnly: boolean; diagnosticLinked: boolean };
 };
 
 const listen = (server: Server, port: number) => new Promise<void>((accept, reject) => {
@@ -119,21 +119,23 @@ export async function startNativeSmokeServer(platform: NativePlatform, artifactD
     if (fixture.rows.length !== 1) throw new Error('fixture_scope');
     const garageId = fixture.rows[0]!.garage_id;
     const customers = await admin.query<{ id: string }>('SELECT id FROM public.customers WHERE garage_id = $1', [garageId]);
-    const vehicles = await admin.query<{ id: string; customer_id: string }>('SELECT id, customer_id FROM public.vehicles WHERE garage_id = $1', [garageId]);
+    const vehicles = await admin.query<{ id: string; customer_id: string; notes: string; version: number }>('SELECT id, customer_id, notes, version FROM public.vehicles WHERE garage_id = $1', [garageId]);
     const jobs = await admin.query<{ id: string; vehicle_id: string }>('SELECT id, vehicle_id FROM public.jobs WHERE garage_id = $1', [garageId]);
     const receipts = await admin.query('SELECT operation_id FROM public.operation_receipts WHERE garage_id = $1', [garageId]);
     const events = await admin.query("SELECT id FROM public.audit_events WHERE garage_id = $1 AND action = 'customers.created'", [garageId]);
+    const vehicleEvents = await admin.query("SELECT id FROM public.audit_events WHERE garage_id = $1 AND action = 'vehicles.updated'", [garageId]);
     const diagnostics = await admin.query<{ vehicle_id: string; job_id: string; source: string; capture_source: string; profile: string; outcome: string; query_count: number }>("SELECT vehicle_id, job_id, source, result->>'source' AS capture_source, result->>'profile' AS profile, result->>'outcome' AS outcome, jsonb_array_length(result->'queries') AS query_count FROM public.diagnostic_sessions WHERE garage_id = $1", [garageId]);
     const verification = {
       customers: customers.rows.length, vehicles: vehicles.rows.length, jobs: jobs.rows.length,
       receipts: receipts.rows.length, customerEvents: events.rows.length,
+      noteVerified: vehicles.rows[0]?.notes === 'Fictional queued native note' && Number(vehicles.rows[0]?.version) === 2 && vehicleEvents.rows.length === 1,
       linked: customers.rows.length === 1 && vehicles.rows[0]?.customer_id === customers.rows[0]?.id && jobs.rows[0]?.vehicle_id === vehicles.rows[0]?.id,
       diagnostics: diagnostics.rows.length,
       fixtureDiagnosticsOnly: diagnostics.rows.length === 1 && diagnostics.rows[0]?.source === 'simulation' && diagnostics.rows[0]?.capture_source === 'fixture' && diagnostics.rows[0]?.profile === 'obd-can-v1' && diagnostics.rows[0]?.outcome === 'complete' && diagnostics.rows[0]?.query_count === 13,
       diagnosticLinked: diagnostics.rows[0]?.vehicle_id === vehicles.rows[0]?.id && diagnostics.rows[0]?.job_id === jobs.rows[0]?.id,
     };
     if (verification.customers !== 1 || verification.vehicles !== 1 || verification.jobs !== 1
-      || verification.receipts !== 4 || verification.customerEvents !== 1 || !verification.linked || verification.diagnostics !== 1 || !verification.fixtureDiagnosticsOnly || !verification.diagnosticLinked) throw new Error('fixture_relationships');
+      || verification.receipts !== 5 || verification.customerEvents !== 1 || !verification.noteVerified || !verification.linked || verification.diagnostics !== 1 || !verification.fixtureDiagnosticsOnly || !verification.diagnosticLinked) throw new Error('fixture_relationships');
     return verification;
   }
 
