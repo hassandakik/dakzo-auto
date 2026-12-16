@@ -270,17 +270,17 @@ test('explicit offline customer queue retries the same operation after lost resp
   const local = await c.controller.saveDraft(newCustomer('Not queued'));
   c.server.offline = true;
   await c.controller.refresh();
-  await c.controller.queueCustomerDraft(queued.id);
+  await c.controller.queueAutomaticDraft(queued.id);
   await c.controller.dispose();
   const restored = c.createController();
   await restored.start();
-  await restored.syncPendingCustomerDraft();
+  await restored.syncPendingDraft();
   assert.equal(c.server.sent.length, 0);
   c.server.offline = false;
   c.server.loseNextMutation = true;
-  await restored.syncPendingCustomerDraft();
+  await restored.syncPendingDraft();
   assert.equal(draftRow(c, queued.id).state, 'uncertain');
-  await restored.syncPendingCustomerDraft();
+  await restored.syncPendingDraft();
   assert.equal(draftRow(c, queued.id).state, 'applied');
   assert.equal(draftRow(c, local.id).state, 'local');
   assert.equal(c.server.sent.length, 2);
@@ -293,12 +293,22 @@ test('queued edit enters visible conflict without overwriting a newer server ver
   const draft = await c.controller.saveDraft({ garageId, entity: 'customers', kind: 'update', recordId: customerId, baseVersion: 1, values: { displayName: 'Offline edit', notes: 'Local revision' } });
   c.server.offline = true;
   await c.controller.refresh();
-  await c.controller.queueCustomerDraft(draft.id);
+  await c.controller.queueAutomaticDraft(draft.id);
   c.server.customers[0]!.version = 2;
   c.server.offline = false;
-  await c.controller.syncPendingCustomerDraft();
-  await c.controller.syncPendingCustomerDraft();
+  await c.controller.syncPendingDraft();
+  await c.controller.syncPendingDraft();
   assert.equal(draftRow(c, draft.id).state, 'conflict');
   assert.equal(c.controller.getState().drafts.find(item => item.id === draft.id)?.values.displayName, 'Offline edit');
+  assert.equal(c.server.sent.length, 0);
+});
+
+test('automatic offline queue rejects vehicle identity edits', async () => {
+  const c = await fixture();
+  const edit = await c.controller.saveDraft({ garageId, entity: 'vehicles', kind: 'update', recordId: vehicleId,
+    baseVersion: 1, values: { notes: 'A note', make: 'Different' } });
+  await assert.rejects(c.controller.queueAutomaticDraft(edit.id), code('permission_denied'));
+  await c.controller.syncPendingDraft();
+  assert.equal(draftRow(c, edit.id).state, 'local');
   assert.equal(c.server.sent.length, 0);
 });

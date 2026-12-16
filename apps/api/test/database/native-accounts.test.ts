@@ -128,7 +128,7 @@ describe('native accounts retain independent protected sessions', { concurrency:
     }
   });
 
-  test('offline customer draft survives a lost real receipt and cannot replay across garages', async () => {
+  test('offline customer and vehicle-note drafts replay once and remain garage-scoped', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'dakzo-api-offline-'));
     let credential: MobileCredential | null = null;
     let offline = false;
@@ -137,7 +137,9 @@ describe('native accounts retain independent protected sessions', { concurrency:
     const fetcher: MobileFetch = async (url, options) => {
       if (offline) throw new Error('Synthetic device disconnected');
       const result = await fetch(url, options);
-      if (options.method === 'POST' && new URL(url).pathname.endsWith('/workshop/customers')) {
+      const pathname = new URL(url).pathname;
+      if ((options.method === 'POST' && pathname.endsWith('/workshop/customers')) ||
+        (options.method === 'PATCH' && /\/workshop\/vehicles\/[a-f0-9-]+$/.test(pathname))) {
         requests.push(options.body!);
         if (result.ok && loseReceipt) {
           loseReceipt = false;
@@ -193,18 +195,18 @@ describe('native accounts retain independent protected sessions', { concurrency:
       offline = true;
       await controller.refresh();
       const draft = await controller.saveDraft({ garageId: scopedGarage, entity: 'customers', kind: 'create', values: { displayName: 'Fictional reconnect customer' } });
-      await controller.queueCustomerDraft(draft.id);
+      await controller.queueAutomaticDraft(draft.id);
       await controller.dispose();
       await resumed.start();
       assert.equal(resumed.getState().phase, 'offline');
       assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'ready');
       offline = false;
-      await resumed.syncPendingCustomerDraft();
+      await resumed.syncPendingDraft();
       assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'uncertain');
       const path = `/api/v1/garages/${scopedGarage}/workshop/customers`;
       const denied = await foreign.call('POST', path, JSON.parse(requests[0]!));
       assert([403, 404].includes(denied.response.status), String(denied.response.status));
-      await resumed.syncPendingCustomerDraft();
+      await resumed.syncPendingDraft();
       assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.state, 'applied');
       assert.equal(resumed.getState().drafts.find(item => item.id === draft.id)?.result?.replayed, true);
       assert.deepEqual(requests, [requests[0], requests[0]]);
@@ -213,6 +215,53 @@ describe('native accounts retain independent protected sessions', { concurrency:
       const snapshot = verified.payload as unknown as WorkshopSnapshot;
       assert.equal(snapshot.customers.filter(row => row.displayName === 'Fictional reconnect customer').length, 1);
       assert.equal(snapshot.history.events.filter(event => event.action === 'customers.created').length, 1);
+      const vehiclesPath = `/api/v1/garages/${scopedGarage}/workshop/vehicles`;
+      const customer = snapshot.customers.find(row => row.displayName === 'Fictional reconnect customer')!;
+      const added = await observer.call('POST', vehiclesPath, {
+        operationId: randomUUID(), customerId: customer.id, make: 'Synthetic', model: 'Fixture', modelYear: 2020,
+      });
+      assert.equal(added.response.status, 201);
+      await resumed.refresh();
+      const vehicle = resumed.getState().snapshot!.vehicles[0]!;
+      offline = true;
+      await resumed.refresh();
+      const note = await resumed.saveDraft({ garageId: scopedGarage, entity: 'vehicles', kind: 'update',
+        recordId: vehicle.id, baseVersion: vehicle.version, values: { notes: 'Local note only' } });
+      await resumed.queueAutomaticDraft(note.id);
+      loseReceipt = true; requests.length = 0; offline = false;
+      await resumed.syncPendingDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === note.id)?.state, 'uncertain');
+      const attempted = JSON.parse(requests[0]!);
+      assert.deepEqual(Object.keys(attempted).sort(), ['notes', 'operationId', 'version']);
+      assert.equal(attempted.version, vehicle.version);
+      const deniedNote = await foreign.call('PATCH', `${vehiclesPath}/${vehicle.id}`, attempted);
+      assert([403, 404].includes(deniedNote.response.status));
+      await resumed.syncPendingDraft();
+      assert.equal(resumed.getState().drafts.find(item => item.id === note.id)?.result?.replayed, true);
+      assert.equal(requests.length, 2);
+      assert.equal(requests[0], requests[1]);
+      const updated = resumed.getState().snapshot!.vehicles[0]!;
+      assert.equal(updated.notes, 'Local note only');
+      assert.equal(updated.version, vehicle.version + 1);
+      assert.equal(updated.make, vehicle.make);
+      assert.equal(updated.customerId, vehicle.customerId);
+      assert.equal(resumed.getState().snapshot!.history.events.filter(event => event.action === 'vehicles.updated').length, 1);
+      offline = true; await resumed.refresh();
+      const stale = await resumed.saveDraft({ garageId: scopedGarage, entity: 'vehicles', kind: 'update',
+        recordId: vehicle.id, baseVersion: updated.version, values: { notes: 'Retain this draft' } });
+      await resumed.queueAutomaticDraft(stale.id);
+      const edit = await observer.call('PATCH', `${vehiclesPath}/${vehicle.id}`, {
+        operationId: randomUUID(), version: updated.version, notes: 'Newer server note',
+      });
+      assert.equal(edit.response.status, 200);
+      offline = false; requests.length = 0;
+      await resumed.syncPendingDraft();
+      const conflict = resumed.getState().drafts.find(item => item.id === stale.id)!;
+      assert.equal(conflict.state, 'conflict');
+      assert.equal(conflict.values.notes, 'Retain this draft');
+      assert.equal(resumed.getState().snapshot!.vehicles[0]!.notes, 'Newer server note');
+      assert.equal(requests.length, 0);
+
     } finally {
       await controller.dispose();
       await resumed.dispose();
