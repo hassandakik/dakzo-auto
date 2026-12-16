@@ -364,7 +364,19 @@ appId: com.dakzo.auto.smoke
     below:
       id: mobile-workspace
     retryTapIfNoChange: false
-- assertVisible: "Saved records · offline.*"
+# The header can scroll above the Offline button. Navigate to the status
+# itself, then assert the actual rendered state independently of locale.
+- scrollUntilVisible:
+    element:
+      id: records-status-offline
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 15000
+- assertVisible:
+    id: records-status-offline
+    below:
+      id: mobile-workspace
 - scrollUntilVisible:
     element:
       id: add-customers
@@ -456,6 +468,17 @@ appId: com.dakzo.auto.smoke
     visible:
       text: "Saved to the garage."
     timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: records-status-online
+      below:
+        id: mobile-workspace
+    direction: UP
+    timeout: 15000
+- assertVisible:
+    id: records-status-online
+    below:
+      id: mobile-workspace
 - scrollUntilVisible:
     element:
       id: nav-customers
