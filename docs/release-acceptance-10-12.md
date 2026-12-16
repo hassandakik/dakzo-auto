@@ -24,3 +24,7 @@ This is an operator checklist, not pilot evidence or authorization. Use isolated
 
 ## Evidence check
 Run `node scripts/release-readiness.mjs /path/to/private/evidence.json`. Start with `{"candidateCommit":"<full 40-character commit>","evidence":{}}`. Each evidence key above takes `{"status":"passed","commit":"<same commit>","reference":"<private artifact identifier>","reviewer":"<authorized role or identifier>"}`. Missing, skipped and stale checks block their phase. Exit 0 means evidence fields are populated, not the events are independently authentic or production authorized. Exit 1 means incomplete, 2 invalid. No part of the checker deploys or contacts a provider.
+
+## Run the isolated synthetic restore
+
+On a disposable developer machine with PostgreSQL 17 server and client binaries on PATH, run `bash scripts/rehearse-postgres-restore.sh` as a non-root user. It rejects all arguments and creates a temporary PostgreSQL cluster with a private Unix socket and no TCP listener. It uses only the SQL migrations in the checkout and generated records, restores into a separate empty fixture database, verifies both garages' dollar and stock amounts and a foreign-scope write denial, and cleans up its fixture. Do not run it with customer archives or treat it as an operational backup tool. A passing run proves the synthetic restore only, not real backup recovery time, recoverable point in time, production recovery credentials or staging signoff.
