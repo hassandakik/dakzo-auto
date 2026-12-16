@@ -30,7 +30,8 @@ INSERT INTO vehicles (garage_id,customer_id,make,model,model_year) SELECT garage
 INSERT INTO jobs (garage_id,vehicle_id,reference) SELECT garage_id,id,'DRILL-1' FROM vehicles;
 INSERT INTO invoices (garage_id,job_id,reference) SELECT garage_id,id,'INV-DRILL-1' FROM jobs;
 INSERT INTO invoice_lines (garage_id,invoice_id,description,quantity,unit_price_cents) SELECT garage_id,id,'Rehearsal labor',1,12500 FROM invoices;
-UPDATE invoices SET status='issued', total_cents=12500, issued_at=clock_timestamp();
+UPDATE invoices SET status='issued', total_cents=12500, issued_at=clock_timestamp(),
+  customer_snapshot='{ "name":"Synthetic customer" }', vehicle_snapshot='{ "model":"Synthetic Reference" }';
 INSERT INTO payments (garage_id,invoice_id,amount_cents,idempotency_key) SELECT garage_id,id,2500,'REHEARSAL' FROM invoices;
 INSERT INTO parts (garage_id,sku,name) SELECT id,'PART-DRILL','Synthetic part' FROM garages;
 INSERT INTO stock_movements (garage_id,part_id,delta,reason,idempotency_key) SELECT garage_id,id,3,'Synthetic opening fixture','OPEN-DRILL' FROM parts;
