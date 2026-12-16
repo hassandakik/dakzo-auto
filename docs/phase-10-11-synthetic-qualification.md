@@ -1,0 +1,11 @@
+# Phase 10/11 synthetic browser and recovery qualification
+
+Candidate: integrated development branch commit `97455ceed8670e633b25ceac453af5a9dc1e37ff`; fixture was run from local integration commit `afd4a99b7dec5d0f4cd19f26cac49b39b1a65e2f` (tree `f182689728e07c72665643ba346c7a517df2f371`). No production or staging service was used.
+
+- Chromium exercised an authenticated garage owner and a separately invited technician against the actual API and compiled UI using synthetic data. Owner setup accepted keyboard focus and Enter, navigated to Customers, and rendered the Arabic heading and RTL document direction. The technician saw their workshop without owner setup; an unrelated garage request returned 404.
+- Embedded PostgreSQL applied four migrations. The rehearsal wrote synthetic invoice and payment totals of 25,000 and 5,000 cents and six stock units, created a compressed checkpoint archive, loaded it into a fresh database, and rechecked exact totals, memberships, migration metadata and source/target isolation. The new post-backup source record did not appear in the restore and remained in the source. The recorded archive was 4,900,620 bytes; that size is not a stability requirement.
+- This proves a fixture archive/restore round-trip, **not** native `pg_dump`/`pg_restore`, encrypted storage or off-host recovery, infrastructure RTO/RPO, assistive-technology acceptance, or an actual workshop pilot. Such gates remain open. GitHub did not return a run for the isolated native rehearsal candidate. Local PostgreSQL 17.12 migration/seed SQL passed in single-user mode, but the managed local environment blocked the native Unix socket.
+
+## Reproduce
+
+Build web assets for the candidate (`npm run build`). Use a disposable directory or a separate tool environment for this optional proof to keep product dependencies untouched. Copy `scripts/acceptance-test/synthetic-pilot-recovery.mjs` there and install `@electric-sql/pglite@0.6.3` and `playwright-core@1.66.0` in that directory. Run `DAKZO_CHROMIUM=/path/to/chromium node synthetic-pilot-recovery.mjs /absolute/path/to/candidate`. The proof uses its own in-memory synthetic database and browser request interception; it requires no server listener, billing account, or customer records.
